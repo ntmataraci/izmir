@@ -25,10 +25,76 @@ export const shoes=[
 
 export async function loadShoe(index){
   const [file,name,bounds,path,angle=0]=shoes[index];
-  const img=new Image();
-  img.src='./models/assets/ayakkabi/'+file;
-  await img.decode();
-  return {img,name,bounds,angle,outline:new Path2D(path)};
+  try{
+    const img=new Image();
+    img.src='./models/assets/ayakkabi/'+file;
+    await img.decode();
+    return {img,name,bounds,angle,outline:new Path2D(path)};
+  }catch{
+    // Fotoğraf yoksa (klasör boşsa ya da yüklenmediyse) oyun kendi ayakkabısını çizer.
+    return drawnShoe(index);
+  }
+}
+
+// ------------------------------------------------------------------ çizilmiş ayakkabılar
+// Lisans gerektirmeyen yedek ayakkabılar: 300 × 300 tuvale yandan görünüş, burun sağda.
+// upper: saya, sole: taban/topuk; ikisinin birleşimi maske olarak kullanılır.
+const DRAWN=[
+  {name:'Siyah kundura',upper:'M44 226 L44 180 Q46 152 74 146 L124 142 Q150 150 176 162 Q232 174 262 194 Q282 208 279 226 Z',
+    sole:'M40 226 L282 226 Q286 236 278 240 L104 240 L102 250 L40 250 Z',bounds:[38,140,286,252],
+    color:['#3a3a3e','#101012'],soleColor:'#1b1512',kind:'oxford'},
+  {name:'Taba Chelsea bot',upper:'M66 72 L132 66 Q138 120 140 158 Q178 172 232 186 Q274 198 276 222 L276 228 L62 228 Q58 150 66 72 Z',
+    sole:'M58 228 L280 228 Q284 238 276 242 L112 242 L110 252 L58 252 Z',bounds:[56,64,286,254],
+    color:['#a8693a','#5c3218'],soleColor:'#2b1d14',kind:'chelsea'},
+  {name:'Kırmızı stiletto',upper:'M58 150 Q82 142 100 160 Q136 196 196 206 Q246 212 272 214 Q286 222 270 230 L188 232 Q122 222 86 192 Q70 180 58 172 Z',
+    sole:'M66 188 L78 196 L80 250 L72 250 Z M188 232 L270 230 Q280 234 272 238 L190 238 Z',bounds:[54,140,288,252],
+    color:['#d8323a','#7a1016'],soleColor:'#1c1414',kind:'stiletto'},
+  {name:'Beyaz spor ayakkabı',upper:'M48 222 L50 170 Q54 140 86 134 L118 132 Q134 150 160 156 Q222 166 256 186 Q280 200 278 222 Z',
+    sole:'M44 222 L282 222 Q288 236 278 246 L50 246 Q40 236 44 222 Z',bounds:[40,130,290,248],
+    color:['#fbfbf6','#cfd2cc'],soleColor:'#efe9dc',kind:'sneaker'}
+];
+export function drawnShoe(index){
+  const d=DRAWN[index%DRAWN.length];
+  const c=document.createElement('canvas');c.width=c.height=300;
+  // Tezgâh görünümü resmi dikeyde 1,5 kat uzatır; çizim önceden aynı oranda basıklaştırılır.
+  const squash=new DOMMatrix().translate(0,252).scale(1,1/1.5).translate(0,-252);
+  const g=c.getContext('2d'),upper=new Path2D(d.upper),sole=new Path2D(d.sole),outline=new Path2D();
+  outline.addPath(new Path2D(d.upper+' '+d.sole),squash);
+  g.setTransform(squash);
+  const [l,t,r,b]=d.bounds;
+  // Taban
+  g.fillStyle=d.soleColor;g.fill(sole);
+  g.save();g.clip(sole);g.fillStyle='#ffffff22';g.fillRect(l,0,r-l,300);
+  g.fillStyle='#00000033';for(let x=l;x<r;x+=7)g.fillRect(x,246,3,8);g.restore();
+  // Saya: ışık üstten-soldan gelir
+  g.save();g.clip(upper);
+  const grad=g.createLinearGradient(0,t,0,b);grad.addColorStop(0,d.color[0]);grad.addColorStop(1,d.color[1]);
+  g.fillStyle=grad;g.fillRect(l,t,r-l,b-t);
+  const hi=g.createRadialGradient(r-60,t+60,4,r-60,t+60,90);hi.addColorStop(0,'#ffffff55');hi.addColorStop(1,'#ffffff00');
+  g.fillStyle=hi;g.fillRect(l,t,r-l,b-t);
+  g.strokeStyle='#00000040';g.lineWidth=1.4;g.setLineDash([3,3]);
+  if(d.kind==='oxford'){
+    g.beginPath();g.moveTo(116,144);g.quadraticCurveTo(150,184,116,224);g.stroke();
+    g.beginPath();g.moveTo(206,170);g.quadraticCurveTo(196,196,212,222);g.stroke();
+    g.setLineDash([]);g.fillStyle='#0a0a0c';g.beginPath();g.ellipse(146,160,30,10,.35,0,7);g.fill();
+    g.strokeStyle='#d9d2c4';g.lineWidth=2.2;for(let i=0;i<4;i++){g.beginPath();g.moveTo(128+i*9,152+i*4);g.lineTo(140+i*9,146+i*4);g.stroke();}
+  }else if(d.kind==='chelsea'){
+    g.setLineDash([]);g.fillStyle='#2a1d16';g.beginPath();g.moveTo(90,70);g.quadraticCurveTo(100,120,92,168);g.lineTo(118,168);g.quadraticCurveTo(124,120,114,68);g.closePath();g.fill();
+    g.strokeStyle='#ffffff18';for(let y=78;y<166;y+=6){g.beginPath();g.moveTo(94,y);g.lineTo(118,y);g.stroke();}
+    g.setLineDash([3,3]);g.strokeStyle='#00000045';g.beginPath();g.moveTo(140,160);g.quadraticCurveTo(212,176,272,204);g.stroke();
+    g.setLineDash([]);g.fillStyle='#3a2416';g.fillRect(52,62,24,14);
+  }else if(d.kind==='stiletto'){
+    g.setLineDash([]);g.fillStyle='#00000030';g.beginPath();g.moveTo(96,160);g.quadraticCurveTo(140,200,200,206);g.lineTo(200,212);g.quadraticCurveTo(130,206,92,168);g.fill();
+    g.fillStyle='#ffffff40';g.beginPath();g.ellipse(232,214,26,3,0,0,7);g.fill();
+  }else{
+    g.setLineDash([]);g.fillStyle='#2f6fa8';g.beginPath();g.moveTo(140,160);g.lineTo(196,170);g.lineTo(150,214);g.lineTo(122,212);g.closePath();g.fill();
+    g.fillStyle='#e4e6df';g.beginPath();g.ellipse(100,140,26,9,.2,0,7);g.fill();
+    g.strokeStyle='#8d9088';g.lineWidth=2;for(let i=0;i<4;i++){g.beginPath();g.moveTo(122+i*10,140+i*3);g.lineTo(132+i*10,134+i*3);g.stroke();}
+    g.setLineDash([3,3]);g.strokeStyle='#00000030';g.beginPath();g.moveTo(52,206);g.lineTo(276,206);g.stroke();
+  }
+  g.restore();
+  g.strokeStyle='#00000066';g.lineWidth=1.6;g.stroke(upper);g.stroke(sole);
+  return {img:c,name:d.name,bounds:[l,252-(252-t)/1.5,r,252-(252-b)/1.5],angle:0,outline};
 }
 
 function drawTool(g,stage,phase){
