@@ -1,0 +1,47 @@
+/* Taksi (T), Tarihi Asansör (B) ve Dario Moreno Sokağı şarkı düğmesi. */
+#taxi-call{position:fixed;left:max(18px,env(safe-area-inset-left));bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px));z-index:21;
+  display:flex;align-items:center;gap:9px;padding:8px 13px 8px 8px;border:0;border-radius:12px;cursor:pointer;
+  background:#1d1d1b;color:#fff6d6;font:650 14px/1 system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+#taxi-call[hidden],#lift-hint[hidden],#dario-toggle[hidden],.taxi-ride[hidden]{display:none!important}
+#taxi-call:hover{background:#2c2b27}
+#taxi-call kbd{padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.14);font:600 11px/1.2 ui-monospace,monospace}
+.taxi-sign{display:inline-block;padding:4px 7px;border-radius:5px;background:#f7c321;color:#1b1a16;font:800 11px/1 system-ui,sans-serif;letter-spacing:.08em;
+  background-image:repeating-linear-gradient(90deg,#1b1a16 0 5px,transparent 5px 10px);background-size:100% 3px;background-repeat:no-repeat;background-position:0 100%}
+#app:not(.is-walk)~#taksi #taxi-call,body.in-taxi #taxi-call{display:none!important}
+
+#taksi dialog{width:min(420px,calc(100vw - 32px));padding:0;border:0;border-radius:16px;background:#fffdf4;color:#24251f;box-shadow:0 24px 60px rgba(0,0,0,.35);overflow:hidden}
+#taksi dialog::backdrop{background:rgba(20,22,18,.42);backdrop-filter:blur(2px)}
+.taxi-top{display:flex;justify-content:space-between;align-items:center;padding:9px 12px 9px 16px;background:#f7c321;font:800 12px/1 system-ui,sans-serif;letter-spacing:.1em;color:#1b1a16}
+.taxi-close{border:0;background:none;font-size:24px;line-height:1;cursor:pointer;color:#1b1a16;padding:0 4px}
+#taksi h2{margin:16px 18px 4px;font-size:21px}
+#taksi dialog>p{margin:0 18px 12px;font-size:13.5px;color:#5c5e52;line-height:1.4}
+.taxi-list{display:flex;flex-direction:column;gap:7px;padding:0 14px}
+.taxi-list button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:11px 13px;border:1px solid #e5e0c8;border-radius:11px;
+  background:#fff;color:inherit;text-align:left;cursor:pointer;font:inherit}
+.taxi-list button:hover:not(:disabled){border-color:#d8a915;background:#fff8dc}
+.taxi-list button:disabled{opacity:.5;cursor:default}
+.taxi-list span{display:flex;flex-direction:column;gap:3px}
+.taxi-list strong{font-size:15px}
+.taxi-list small{font-size:12px;color:#6c6e62}
+.taxi-list b{font-variant-numeric:tabular-nums;white-space:nowrap}
+#taksi dialog>small{display:block;padding:12px 18px 16px;color:#6c6e62;font-size:12.5px}
+
+.taxi-ride{position:fixed;inset:0;z-index:60;display:grid;place-items:center;cursor:pointer;
+  background:linear-gradient(180deg,rgba(18,20,24,.55),rgba(18,20,24,.82))}
+.taxi-card{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:min(330px,86vw);padding:22px 26px;border-radius:18px;background:#1d1d1b;color:#fff6d6;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.taxi-card strong{font-size:22px;margin-top:6px}
+.taxi-card em{font-style:normal;font-size:13px;opacity:.75}
+.taxi-meter{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:10px;padding:8px 12px;border-radius:8px;background:#0c0d0b;
+  font-family:ui-monospace,monospace}
+.taxi-meter span{font-size:10px;letter-spacing:.14em;opacity:.6}
+.taxi-meter b{color:#ff5b3a;font-size:22px;font-variant-numeric:tabular-nums;text-shadow:0 0 8px rgba(255,80,40,.5)}
+.taxi-card i{display:block;width:100%;height:4px;margin-top:6px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden}
+.taxi-card u{display:block;height:100%;width:0;background:#f7c321}
+body.in-taxi .topbar,body.in-taxi #joystick,body.in-taxi .wallet{visibility:hidden}
+
+#lift-hint{position:fixed;left:50%;bottom:max(96px,calc(env(safe-area-inset-bottom) + 96px));transform:translateX(-50%);z-index:22;
+  padding:10px 16px;border:1px solid rgba(255,255,255,.4);border-radius:12px;cursor:pointer;
+  background:rgba(115,58,40,.9);color:#fff8ec;font:650 14px/1.2 system-ui,sans-serif;box-shadow:0 8px 22px rgba(0,0,0,.3)}
+#lift-hint:hover{background:rgba(135,68,46,.95)}
+
+#dario-toggle{display:block;margin:10px 0 0;padding:5px 0;font-size:12px;font-weight:650;text-decoration:underline;text-underline-offset:3px;background:none;border:0;cursor:pointer;color:#733c30;text-align:left}

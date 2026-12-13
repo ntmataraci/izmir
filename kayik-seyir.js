@@ -1,0 +1,119 @@
+import * as T from './vendor/three.module.min.js';
+
+export function createSailing({world,player,camera,getFishing,release,restore,toast,reducedMotion}){
+  let boat=null,home,heading=0,speed=0,time=0,clearance=0,lastWarning=-10;
+  const hud=document.createElement('div');
+  hud.id='boat-helm';hud.hidden=true;
+  hud.innerHTML='<strong></strong><span>W / S · Gaz / geri &nbsp; A / D · Dümen</span><div><button>O · Olta at</button><button>U · Rıhtıma dön</button></div>';
+  document.body.append(hud);
+  const status=hud.querySelector('strong'),[cast,back]=hud.querySelectorAll('button');
+  const wake=new T.Group();
+  const foam=new T.MeshBasicMaterial({color:0xc6eef1,transparent:true,opacity:.4,depthWrite:false});
+  const circle=new T.CircleGeometry(1,8);
+  for(let i=0;i<40;i++){
+    const patch=new T.Mesh(circle,foam);
+    patch.rotation.x=-Math.PI/2;wake.add(patch);
+  }
+  wake.visible=false;world.scene.add(wake);
+  function board(b,yaw,pitch){
+    if(boat||getFishing().state!=='none')return;
+    home={p:player.clone(),yaw,pitch};
+    boat=b;heading=b.hd-Math.PI/2;speed=0;
+    player.set(b.x,1.5,b.z);
+    // Kavisli rıhtımda komşu kayıklar arasından düz çıkış yoksa
+    // manevrayı otomatik tamamlayıp en yakın açık noktada dümen ver.
+    const course=heading;
+    let clear=false;
+    for(const offset of [0,10,16,24,36,52,72]){
+      for(const turn of offset?[0,.4,-.4,.8,-.8,1.2,-1.2,1.6,-1.6,2.2,-2.2,Math.PI]:[0]){
+        const angle=course+turn,dx=-Math.sin(angle),dz=-Math.cos(angle);
+        const x=b.x+dx*offset,z=b.z+dz*offset;
+        if(![0,2,4,6,8,10,12,14].every(d=>navigable(x+d*dx,z+d*dz,angle)))continue;
+        player.set(x,1.5,z);heading=angle;clear=true;break;
+      }
+      if(clear)break;
+    }
+    clearance=world.shore(player.x,player.z).d;
+    boat.lines.visible=false;hud.hidden=false;document.body.classList.add('sailing');
+    release();
+    toast('W ile rıhtımdan ayrıl. Büyük balıklar için kıyıdan 40 m açıl.');
+  }
+  function dock(){
+    if(!boat)return;
+    document.body.classList.remove('sailing');getFishing().stow();
+    boat.model.position.set(boat.x,0,boat.z);boat.model.rotation.set(0,0,0);
+    boat.lines.visible=true;boat=null;wake.visible=false;hud.hidden=true;
+    player.copy(home.p);restore(home.yaw,home.pitch);release();
+  }
+  function askDock(){
+    if(getFishing().busy){toast('Önce balığı çek.');return}
+    dock();toast('Kayığı bağladın. Balıkların kovada.');
+  }
+  back.onclick=askDock;
+  cast.onclick=()=>{cast.blur();getFishing().boatAction()};
+  window.addEventListener('keydown',e=>{
+    if(!boat||e.code!=='KeyU'||e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;
+    e.stopImmediatePropagation();e.preventDefault();askDock();
+  },true);
+  function navigable(x,z,angle){
+    if(Math.hypot(x-boat.x,z-boat.z)>1200)return false;
+    for(const off of [0,boat.len*.5,-boat.len*.5]){
+      const a=x-Math.sin(angle)*off,b=z-Math.cos(angle)*off;
+      if(!world.isWater(a,b))return false;
+      for(const other of world.boats){
+        if(other===boat||Math.abs(a-other.x)>7||Math.abs(b-other.z)>7)continue;
+        const u=a-other.x,v=b-other.z;
+        if(Math.abs(u*Math.cos(other.hd)-v*Math.sin(other.hd))<other.len*.5+.65&&
+          Math.abs(u*Math.sin(other.hd)+v*Math.cos(other.hd))<1.95)return false;
+      }
+    }
+    return true;
+  }
+  function update(dt,throttle,turn){
+    time+=dt;
+    const fishing=getFishing(),anchored=fishing.state!=='none';
+    if(anchored)speed=0;
+    else{
+      const next=heading-turn*dt*1.12;
+      if(turn&&navigable(player.x,player.z,next))heading=next;
+      const desired=throttle*(throttle>0?10:4);
+      speed+=Math.max(-9*dt,Math.min(7*dt,desired-speed));
+      const x=player.x-Math.sin(heading)*speed*dt,z=player.z-Math.cos(heading)*speed*dt;
+      if(speed&&navigable(x,z,heading)){player.x=x;player.z=z}
+      else if(speed){
+        speed=0;
+        if(time-lastWarning>3){toast('Geçiş kapalı. Geri git veya yön değiştir.');lastWarning=time}
+      }
+    }
+    clearance=world.shore(player.x,player.z).d;
+    const bob=reducedMotion?0:Math.sin(time*1.7)*.038;
+    boat.model.position.set(player.x,bob,player.z);
+    boat.model.rotation.y=heading+Math.PI/2-boat.hd;
+    wake.visible=speed>1&&!reducedMotion;
+    if(wake.visible){
+      wake.position.set(player.x,-.548,player.z);wake.rotation.y=heading;
+      wake.children.forEach((p,i)=>{
+        const age=(time*1.25+i*.123)%1;
+        p.position.set((i%2?1:-1)*(.45+age*1.6),0,boat.len/2+age*speed*.85);
+        p.scale.set(.18*(1-age)+.05,.55*(1-age)+.08,1);
+      });
+    }
+    const area=clearance>=40?'Açık su · Büyük balık':'Kıyı · '+Math.ceil(40-clearance)+' m daha açıl';
+    status.textContent=(anchored?'Demirde':Math.round(Math.abs(speed)*3.6)+' km/sa')+'  ·  '+area;
+    cast.disabled=fishing.busy;
+    cast.textContent=!anchored?'O · Olta at':fishing.state==='bite'?'Balığı çek':'Oltayı topla';
+    hud.hidden=fishing.busy;
+    return heading;
+  }
+  function view(){
+    const dx=Math.sin(heading),dz=Math.cos(heading),d=boat.len*.58+5;
+    const side=getFishing().state==='none'?1.15:5;
+    camera.position.set(player.x+d*dx+side*dz,4.7,player.z+d*dz-side*dx);
+    camera.lookAt(player.x-3*dx,.65,player.z-3*dz);
+    world.focus(player.x,player.z,95);
+  }
+  return {board,dock,update,view,get active(){return !!boat},
+    get sound(){return boat?{speed,anchored:getFishing().state!=='none'}:null},
+    get tackle(){return boat?{dx:-Math.sin(heading),dz:-Math.cos(heading),reach:boat.len*.43,deep:clearance>=40}:null}
+  };
+}

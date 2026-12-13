@@ -1,0 +1,291 @@
+KARŞIYAKA 3D TUR — ÇALIŞTIRMA
+
+1. ZIP dosyasının tamamını bir klasöre çıkartın.
+2. Bilgisayarınızda Python yüklü olmalıdır.
+3. BASLAT.bat dosyasını çift tıklayın.
+4. Chrome veya Edge tarayıcınızda şu adresi açın:
+   http://127.0.0.1:8091
+5. Tur açıkken komut penceresini açık bırakın.
+
+FOTOĞRAF MACERASI
+Ana ekrandan Fotoğraf macerası’nı seçin veya 1705 Sokak’tan başlayın.
+http://127.0.0.1:8091/macera.html?durak=8
+21 temsili sahneyi yön tuşları veya W A S D ile gezebilirsiniz.
+Kamera simgesi veya E ile ayrıntıyı albüme ekleyin. Esc ile geri dönün.
+Fare tekerleğiyle yakınlaşın, sürükleyerek çevreye bakın. H arayüzü gizler.
+Albümünüz aynı tarayıcıda yerel olarak saklanır. 3B yürü ile bulunduğunuz
+duraktan serbest yürüyüşe geçebilirsiniz. Sabit sahneler, oyun görüntülerini
+referans alan yapay zekâ çizimleridir. Üretim metinleri models/macera/uretim.txt
+dosyasında bulunur.
+
+İSKELEDEN KİTABEVİNE
+http://127.0.0.1:8091/?tur=carsi
+Tur, iskeleden yürüyerek Yalı Bulvarı’ndaki ışıklı geçide gelir. Yaya ışığı
+yeşile dönünce karşıya geçer ve çarşıdaki Pan Kitabevi’nin içinde biter.
+Serbest yürüyüşte oyuncu ışığı kendisi takip eder. Geçit 16, kitabevi 17
+numaralı duraktır. Pan’ın cephesi Tiyatro Sokak 17/A referansına dayanır. İç düzen temsilidir.
+18 numaralı durak İskele Meydanı’dır.
+Pan’a doğrudan giriş: http://127.0.0.1:8091/?tur=kitabevi
+Fotoğraf modu: http://127.0.0.1:8091/macera.html?durak=18
+Vitrin ve fotoğraf görsellerinin üretim metinleri models/macera içindeki
+carsi-uretim.txt ve pan-uretim.txt dosyalarında bulunur.
+Koordinat taraması ve kaynaklar için data/carsi-kaynaklar.md dosyasına bakın.
+
+Alternatif: Bu klasörde terminal açıp şu komutu çalıştırın:
+   python -m http.server 8091 --bind 127.0.0.1
+
+index.html dosyasına doğrudan çift tıklamak yerine yukarıdaki yöntemi kullanın.
+8091 portu doluysa komutta 8092 kullanın ve tarayıcıda da 8092 adresini açın.
+
+KONTROLLER
+WASD / yön tuşları: Yürü
+Fareyle basılı tutup sürükle: Etrafına bak
+Shift: Hızlan
+Q / E: Bakış yönünü çevir
+Beni gezdir: Otomatik tur
+Alt menü: Duraklar arasında geçiş
+
+Kuş bakışında: sürükle = çevir, sağ tık veya Shift + sürükle = kaydır, tekerlek = yaklaş.
+Doğrudan durak açmak için: http://127.0.0.1:8091/?durak=3   (1-9)
+1705 Sokak No. 26 için http://127.0.0.1:8091/?durak=8
+1851/2 Sokak için http://127.0.0.1:8091/?durak=9
+Elle modellenen simge yapılar (simgeler.js):
+   ?durak=10  1851/3 Sokak · Nevzatbey Apt. No. 12
+   ?durak=11  Karşıyaka Lisesi (1851/4 Sokak)
+   ?durak=12  Gülbahçe Camii (1852 Sokak)
+   ?durak=13  Ankara İlkokulu
+   ?durak=14  Kule Sakinleri (1851 Sokak No. 63, Cevdet Bilsay'ın güneyi)
+   ?durak=15  Kule Sakinleri içi: FRP masası. R = d20, F = d10 zar atar.
+Karşı kıyı (Alsancak – Konak) durakları, keşif listesinin alt grubunda:
+   ?durak=22  Alsancak Vapur İskelesi
+   ?durak=23  Muzaffer İzgü Sokak (barlar)
+   ?durak=24  Pasaport İskelesi
+   ?durak=25  Cumhuriyet Meydanı · Atatürk Anıtı
+   ?durak=26  Konak Pier
+   ?durak=27  Konak Vapur İskelesi
+Keşif listesi alt alta ve kaydırılabilir; açık olan durak listede otomatik görünür.
+İki sokak arasındaki yürüyüş turu için http://127.0.0.1:8091/?tur=1705
+Şehit Mustafa Tunçbilek Sokak ve 1851 Sokak üzerinden Cevdet Bilsay Caddesi’ne,
+oradan da 1851/2 Sokak’ın kuzey ucuna gidersiniz. Hareket tuşlarıyla turdan çıkabilirsiniz.
+Batı İskele için http://127.0.0.1:8091/?durak=7 adresini açıp düz yürüyün.
+Gece görünümüyle açmak için:  ?isik=3   (1 altın saat, 2 gündüz, 3 mavi saat)
+
+PARA (CÜZDAN)
+Sağ altta cüzdan var; 500 ₺ ile başlarsın ve bakiye tarayıcıda saklanır (sayfa yenilense de kalır).
+Kazanmak: kovadaki balıkları satmak (istavrit 50 ₺, çipura 100 ₺, levrek 200 ₺),
+basket düellosunu kazanmak (+200 ₺). Harcamak: yeme içme (menü fiyatı), düelloyu kaybetmek
+ya da düellodan çekilmek (−200 ₺). Paran yetmeyen ürünler menüde soluk görünür, satıcı veresiye vermez.
+Düelloya başlamak için cüzdanda en az 200 ₺ olmalı. Sıfırlamak için tarayıcı konsolunda:
+localStorage.removeItem('karsiyaka-cuzdan') yazıp sayfayı yenile.
+
+MİDYE DOLMA
+Sahilde her açılışta başka yerlerde seyyar midyeciler durur (tepsi, limon, asılı poşetler).
+Yanına gidip Boşluk: tanesi 10 ₺ (1, 5, 10 ya da 20'lik tabak). Y ile tek tek yersin.
+Kendi tezgâhın: sahil bandında M'ye bas. Toptancıdan tanesi 5 ₺; kaç tane alacağını kutuya yazarak,
+kaydırıcıyla ya da ← → (1), ↑ ↓ (10), PgUp PgDn (100) ile seçersin. Enter = al ve tezgâhı aç.
+Kaç müşteri geleceği şansa bağlıdır (10–100) ve gösterilmez; her müşteri 5–40 midye ister.
+Servis: bıçak kabuğun üstünde gidip gelir. Işıklı çizgiye denk gelince Boşluk (ya da tıkla) -> 5 midye
+tabağa; tam ortasına denk getirirsen 10. Iskalarsan kabuk kırılır, o midye gider. Müşteri çok beklerse
+yediği kadarını ödeyip gider. Satış fiyatı 10 ₺. Akşam satılamayan midyeler çöpe gider.
+Esc: tezgâhı erken kapat. Gün sonunda kâr/zarar özeti çıkar.
+BİRİNCİ KORDON (ALSANCAK - PASAPORT - KONAK)
+Alsancak Vapur İskelesi'nden batıya yürüyünce gerçek Kordon başlar (yaklaşık 2,7 km):
+deniz kenarı granit rıhtım, yürüyüş yolu, bisiklet yolu, çim parterler, palmiyeler, lambalar,
+denize bakan banklar, Atatürk Caddesi (park etmiş arabalarla), Gündoğdu ve Cumhuriyet meydanları,
+Cumhuriyet Meydanı'nda Atatürk Anıtı ve dikilitaş, Pasaport İskelesi, Konak Pier,
+Konak Vapur İskelesi, yanında kütüphane olan Bergama Vapuru ve açıkta İzmir Dalgakıranı.
+Kordon'da da balık tutabilir (O) ve midye tezgâhı açabilirsin (M).
+İç kısım (yolun ötesindeki bloklar) şimdilik düz zemin.
+Geometri OpenStreetMap'ten: py tools/kordon_hazirla.py -> data/kordon_osm.js (Veri © OSM katkıcıları, ODbL).
+BASKET: SERBEST ATIŞ DÜELLOSU
+Alaybey İZBAN'ın arkasında, 1671 Sokak yanındaki tel örgülü sahada kırmızı formalı bir rakip var.
+Yanına gidip Boşluk'a bas: ikiniz de 5'er serbest atış yaparsınız, çok atan kazanır.
+Ortada 200 ₺ var: kazanırsan +200 ₺, kaybedersen −200 ₺. Top sekmesi, çember, tahta ve file sesleri var.
+Fark kapanamayacak hale gelirse düello erken biter; eşitlikte uzatmada ilk fark kazanır.
+Atış: alttaki imleç sağa sola kayar. Ortadayken Boşluk'a bas (nişan kilitlenir), basılı tut
+(güç dolup boşalır) ve güç yeşil banttayken bırak. Sonuçlar: file, çemberden girdi/döndü,
+tahtadan girdi, kısa kaldı, air ball. Esc: düellodan çekil. Saha: ?durak=21 yakınında.
+
+BALIK TUTMA
+Deniz kenarında O ile oltayı at: olta çatala yaslanıp yere çapraz dayanır, istediğin gibi gezebilirsin.
+Balık gelince zil çalar ve ekranda uyarı çıkar; geç kalsan da balık kaçmaz, seni bekler.
+Oltanın yanında Boşluk ile çekmeye başla. Boşluk ya da fare basılıyken yeşil bölge yükselir,
+bırakınca düşer. Balık imgesini bölgede tut: ÇEKİŞ dolarsa yakalarsın, boşalırsa balık kaçar.
+Balık bölgenin dışındayken çekmeye devam edersen MİSİNA gerilir ve ip kopar. Esc = balığı bırak.
+Balıklar: istavrit (kolay), çipura (orta), levrek (zor). Tutulanlar sol alttaki kovada sayılır.
+Kovadaki balıkları K tuşuyla ya da kovadaki Sat düğmesiyle satarsın: istavrit 50 ₺, çipura 100 ₺, levrek 200 ₺.
+Sesler: atışta makara vızlayarak boşalır, çekerken makara tıkırdar (misina gerildikçe sıklaşır),
+bırakınca balık kaçmaya çalıştıkça fren mandalı öter; ip koparsa "tıng" sesi gelir.
+Oltanın yanında: O = yeniden at, Boşluk = oltayı topla. Hızlı deneme: ?balik=hizli
+
+SATICILAR VE OTURMA
+Batı İskele'de barmen, 1690 Sokak'ta döner/tandır/kokoreç ustaları, tabelası olan
+dönerci ve fırınlarda (Servet Fırını, Simit & Boyoz Center...) satıcılar var.
+Yaklaşınca: Boşluk = konuş, 1-5 = satın al, Y = ye/iç, Esc = menüyü kapat.
+Alsancak Muzaffer İzgü Sokağı'ndaki 16 barın her birinde kapıda barmen var (Boşluk = sipariş);
+her masada bir tabure gece de sana boş kalır.
+Batı İskele'deki boş sandalyelere ve sahildeki boş banklara Boşluk ile oturulur;
+yürümeye başlayınca kalkarsın. Masada otururken içecek masaya konur.
+Gece (Mavi saat) karşı kıyıda Konak-Alsancak, yamaç mahalleleri ve Bayraklı kuleleri
+yanar; ışıkların körfezdeki yansımaları izleyiciye doğru uzanır.
+
+MEVSİM VE HAVA
+Sağdaki bulut düğmesi mevsimi (Kış, Bahar, Yaz, Sonbahar) ve havayı (Açık, Bulutlu,
+Yağmurlu, Karlı) seçer. Bağlantıyla:  ?mevsim=kis|bahar|yaz|sonbahar  ?hava=acik|bulutlu|yagmur|kar
+Mevsim verilmezse takvimdeki mevsimle açılır. Yayaların kıyafetleri
+moda.jpeg tablosundan kiyafet.js içine aktarılan 60 kombinden seçilir.
+Sonbahar, bahar ve kış kombinlerini karıştırır. Ağaç yaprakları ve çimen mevsime göre renk değiştirir.
+
+REFERANS DOSYALARI
+Oyun models/yuklenenler klasörünü kullanmaz. Buradaki fotoğraf ve
+videoları ileride kullanmak istiyorsan klasörü temizlemeden önce yedekle.
+Oyunda kullanılan ayakkabı fotoğraflarını, balıkçı kıyafeti dokusunu ve
+anneanne görselini içeren models/assets klasörünü koru.
+
+GERÇEK HARİTA VERİSİ
+Binalar (5.200+ bina tabanı), sokaklar, kıyı çizgisi, tramvay hattı, parklar, ağaçlar
+ve dükkân tabelaları OpenStreetMap verisinden üretilmiştir: data/karsiyaka_osm.js
+Bina yükseklikleri çoğunlukla taban alanından tahmin edilir; cepheler temsilîdir.
+Harita verisi © OpenStreetMap katkıcıları, ODbL lisansı.
+1705 ve 1851/2 çevresinde Google Maps’teki Temmuz 2022, Kasım 2023 ve Mart 2024
+panoramaları görsel referans olarak kullanıldı. Modeller oyun için oluşturuldu.
+Kapı ve balkon ayrıntıları, peyzaj, park halindeki araçlar ve kat sayıları yaklaşık.
+
+Veriyi güncellemek için (internet gerekir):
+   py tools\osm_hazirla.py
+İndirmeden yeniden işlemek için (tools\osm_raw.json kullanılır):
+   py tools\osm_hazirla.py --yerel
+
+Tüm 3D kaynaklar bu paketin içindedir; npm kurulumu veya internet bağlantısı gerekmez.
+Haritada aç bağlantıları internet gerektirir.
+
+1690 SOKAK · 19. DURAK
+Kuruyemişçinin köşesinden otomatik tur: http://127.0.0.1:8091/?tur=1690
+Serbest yürüyüş: http://127.0.0.1:8091/?durak=19
+Fotoğraf macerası: http://127.0.0.1:8091/macera.html?durak=19
+
+M. KEMALPAŞA CAMİİ · 20. DURAK
+Çarşıdan 1722 Sokak üzerinden yürüyüş: http://127.0.0.1:8091/?tur=camii
+Meydan: http://127.0.0.1:8091/?durak=20
+Fotoğraf macerası: http://127.0.0.1:8091/macera.html?durak=20
+
+ANKARA İLKOKULU · 13. DURAK
+Ulvi Başman Sokağı: http://127.0.0.1:8091/?durak=13
+Kapıdan avluya yürü: http://127.0.0.1:8091/?tur=ankara
+Fotoğraf macerası: http://127.0.0.1:8091/macera.html?durak=13
+
+ALAYBEY İZBAN · 21. DURAK
+Meydan http://127.0.0.1:8091/?durak=21
+Migros arkasından istasyona yürüyüş http://127.0.0.1:8091/?tur=alaybey
+Fotoğraf macerası http://127.0.0.1:8091/macera.html?durak=21
+
+İSKELEDE AYAKKABI BOYAMA
+http://127.0.0.1:8091/?durak=1
+Sehpanın yakınında Boşluk ile otur. Başlamak için tekrar Boşluk’a bas.
+Çizgi altın bölgedeyken yanan A, S veya D tuşuna bas. Ekrandaki tuşlara da dokunabilirsin.
+Fırça, ıslak bez, kuru bez, boya ve cila sırasıyla üçer doğru vuruş ister.
+Erken, geç veya yanlış vuruş bir hata sayılır. Aynı vuruşu yeniden denersin.
+Başarıda 1d6 × 10 ₺ kazanırsın. Üç hatada veya işi yarım bıraktığında 1d6 × 50 ₺ tazminat ödersin.
+Tazminat cüzdanı eksiye düşürebilir. Esc ile mola verebilir veya devam edebilirsin.
+
+KÖRFEZ SEFERLERİ
+Vapur bileti http://127.0.0.1:8091/?tur=vapur
+Alaybey İZBAN bileti http://127.0.0.1:8091/?tur=metro
+Karşıyaka İskelesi’nde, Alsancak İskelesi’nde veya Alaybey turnikelerinin önünde
+V tuşu ya da ekrandaki sefer düğmesiyle bilet ekranını aç. Binişi seçince
+cüzdandan tek yön 100 ₺ düşer. Dönüşte paran yetmese de uyarıyı görüp
+bileti alabilirsin. Bu durumda bakiye eksiye düşer.
+Her iki yönde vapura yolcu olarak binebilir veya dümeni alabilirsin.
+VAPUR SEFERLERİ: Karşıyaka İskelesi'nde V ile bilet alırken varış iskelesini seç:
+Alsancak, Pasaport veya Konak (gerçek İzdeniz hatları gibi hepsi Karşıyaka'ya bağlı).
+Pasaport ve Konak iskelelerinin önünde V ile Karşıyaka vapuruna binersin. Bilet 100 ₺.
+Yanaşma noktaları iskeleler.js'de, OSM iskele binalarından hesaplanır.
+A / D, sol / sağ ok veya ekrandaki düğmelerle şerit değiştir. Sekiz kayalık
+geçişinde çarpma süre kaybettirir. Boşluk veya Esc yolculuğu duraklatır.
+Yolcu ve metro modlarında yolculuğu geçebilirsin.
+Alsancak’ta sağ üstteki düğme veya Esc ile menüyü aç. Menüdeki Çarşıya yürü
+düğmesi Kordon ve Enver Dündar Başar Sokak üzerinden
+Kıbrıs Şehitleri’ne götürür. WASD ile istediğin an kontrolü alabilirsin.
+Çarşıdayken İskeleye yürü düğmesi dönüş vapuruna götürür.
+
+MUZAFFER İZGÜ SOKAK
+Akşam vapuru http://127.0.0.1:8091/?tur=vapur&isik=3
+Alsancak’a indikten sonra Esc ile menüyü açıp “Muzaffer İzgü’ye yürü” seçeneğine bas.
+Kıbrıs Şehitleri Caddesi’nden yürürken Karataş tabelasının karşısındaki sokağa da girebilirsin.
+Mavi saat ışığında masalar dolar ve sokak lambaları yanar. Rock müziği sokak
+girişinde yükselir ve uzaklaşınca kesilir. Alsancak menüsünden müziği kapatabilirsin.
+
+
+TAKSİ VE TARİHİ ASANSÖR (KARATAŞ)
+Yürüyerek ulaşılamayan bölgelere taksiyle gidilir. Yürürken sol alttaki
+"Taksiyle git" düğmesine bas ya da T tuşunu kullan. Gidebileceğin yerler:
+Tarihi Asansör, Karşıyaka İskelesi, Alsancak İskelesi ve Konak İskelesi.
+Ücret mesafeye göre hesaplanır (açılış 50 ₺ + metre başına 0,06 ₺, en az 60 ₺)
+ve cüzdandan düşer. Keşif listesindeki "Taksiyle" grubundan da gidebilirsin
+(28 Dario Moreno Sokağı, 29 Asansör Terası).
+Doğrudan bağlantılar:
+  http://127.0.0.1:8091/?durak=28
+  http://127.0.0.1:8091/?durak=29
+Dario Moreno Sokağı'nın sonundaki tuğla kulenin kapısında B tuşuna bas
+(ya da ekrandaki düğmeye tıkla). Asansör 50 metre yukarı çıkar ve seni
+terasın korkuluğuna kadar yürütür. İnmek için köşkün kapısında yine B tuşuna bas.
+Arazi SRTM yükseklik verisinden, binalar ve sokaklar OpenStreetMap'ten alındı
+(tools/asansor_hazirla.py -> data/asansor_osm.js).
+
+DARİO MORENO ŞARKISI
+Sokakta "Hatıralar Hayal Oldu" çalar. Kayıt telif hakkıyla korunduğu için
+projeye eklenmedi. Kendi dosyanı şu adla koy:
+  models/assets/hatiralar-hayal-oldu.mp3
+Ses, sokağa ve asansör kapısına yaklaştıkça yükselir, terasta susar.
+Dosya yoksa durak kartında bir uyarı görünür. Şarkıyı aynı karttan kapatabilirsin.
+KONAK MEYDANI
+Konak İskelesi'nin arkası artık boş değil: Konak Meydanı, Saat Kulesi (1901),
+Konak (Yalı) Camii, Hükümet Konağı ve Kemeraltı'nın girişi OpenStreetMap
+verisinden kuruldu (tools/konak_hazirla.py -> data/konak_osm.js, konak.js).
+Oyundaki Kordon yolu Konak'ta gerçek sahil bulvarından biraz içeride olduğu için
+yol kenarındaki binalar yola hizalanır; içeriye doğru bu kayma azalır.
+Zemin kıyıda düz, Karataş'a doğru gerçek yamaçla yükselir. Meydanda ve
+Kemeraltı sokaklarında yürüyebilirsin.
+GİRNE – BOSTANLI SAHİLİ
+Karşıyaka sahili batıya, Bostanlı'ya kadar uzatıldı. Aksoy'dan yürüyerek gidebilirsin.
+Kıyı çizgisi, binalar, sokaklar ve parklar OpenStreetMap'ten alındı
+(tools/bostanli_hazirla.py -> data/bostanli_osm.js, bostanli.js).
+Duraklar:
+  30 KSK Yelken Kulübü (çekek alanı, Optimist'ler, iskele, yelkenliler)
+  31 Uçan Yunuslar Heykeli (Girne Bulvarı'nın denize indiği yer)
+  32 Bostanlı Vapur İskelesi (yanaşmış vapur, feribot rampası)
+  33 Bostanlı Barınağı (dalgakıran, yüzer iskeleler, tekneler, kambur yaya köprüsü)
+Kıyı şeridinde, yani sahil parkında, gezinti yolunda ve iskelelerde yürünebilir.
+İçerideki binalar yalnızca görünüm içindir. Taksiyle "Bostanlı İskelesi"ne de gidebilirsin.
+Bostanlı İskelesi: kayıtlı cam cephe ve geniş saçak, yanaşmış çift başlı şehir hattı vapuru,
+iki yandaki rıhtıma kıç bağlı balıkçı kayıkları, önündeki aktarma alanında park etmiş otobüsler
+ve peronlar, taksi sırası, büfeler, saksı ağaçlar ve banklar.
+Veri alanının dışında kalan Mavişehir ve yamaçlar sade bloklarla gösterilir.
+
+ŞEHİR OLAYLARI VE ÜN
+Yürürken bulunduğun yere göre ara sıra bir olay çıkar (yaklaşık 35 saniyede bir zar atılır).
+Ekranda olay kartı belirince G ile müdahale edersin, X ile geçersin; kart 16 saniye sonra kaybolur.
+Olay penceresinde Esc duraklatır, ikinci Esc vazgeçer (kaybetmiş sayılırsın).
+  Taraftar kavgası   Kordon kıyısı, %10       A/D yürü, J yumruk, K tekme, L savun
+                     1-3 Göztepeli. Kazanırsan +50 x 2^kişi sayısı Ün, kaybedersen -30 Ün
+  Kapkaç             herhangi bir sahil, %10  Shift depar (kondisyon), Boşluk/W zıpla, S eğil
+                     Yakalarsan +50 Ün
+  Kalp masajı        Karşıyaka Çarşısı, %10   E seslen, 1-1-2 ara, H nefese bak, Boşluk ile
+                     dakikada 100-120 bası, B-B iki nefes. Başarı +200 Ün, başarısızlık -200 Ün
+  Söğüşçüye yardım   tandır ustasının yanı,   Boşluk ile ince kesim, A-D doğra, 1-7 dürüm malzemesi
+                     Ün 200'den fazlaysa %30  Kazanırsan +1.000 TL ve +100 Ün, kaybedersen -200 Ün
+  Kayıp çocuk        iskeleler, %10           ipuçlarıyla anneyi kalabalıkta bul. +60 / -10 Ün
+  Turiste yol tarifi Kordon, Konak, iskeleler İngilizce 3 soru. +40 Ün ve 50 TL bahşiş / -10 Ün
+  Simitçinin tablası sahil, %10               A/D ya da fare ile sepeti taşı. +30 Ün ve 40 TL
+Harcanan her 1.000 TL için +50 Ün kazanılır. Yalnız satın almalar sayılır; ceza ve tazminatlar sayılmaz.
+Ün sağ altta, cüzdanın üstünde görünür. Unvanlar: Mahallenin dertlisi (eksi), Yeni yüz, Tanıdık sima,
+Mahallenin delikanlısı, Kordon'un abisi, Karşıyaka efsanesi.
+Deneme için bağlantıya ?olay=kavga (kapkac, kalp, sogus, kayip, turist, simit) eklenebilir.
+
+ORTAM SESİ
+Üst çubuktaki hoparlör düğmesi ortam sesini açar/kapatır (dosya yok, tarayıcıda üretilir).
+Kıyıda dalgalar kabarıp vurur, köpük çekilir; deniz hangi yandaysa ses o kulaktan gelir.
+Gündüz martılar öter, ara sıra uzaktan vapur düdüğü duyulur. İçeri girdikçe deniz azalır,
+trafik uğultusu ve geçen arabalar artar. Gece martılar susar, cırcır böcekleri başlar.
+Hava panelindeki "Rüzgârlı" seçeneği (ya da ?hava=ruzgarli) denizi dalgalandırır, dalga tepelerinde
+beyaz köpük çıkar; dalga ve rüzgâr sesi de güçlenir. Yağmurlu havada deniz orta, açık havada sakin.

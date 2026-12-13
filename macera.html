@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101d1c">
+  <title>Karşıyaka · Fotoğraf macerası</title>
+  <link rel="icon" href="./favicon.svg">
+  <link rel="stylesheet" href="./macera.css">
+</head>
+<body>
+  <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+    <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5M3 7l9 5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  </defs></svg>
+  <main id="view" aria-label="Karşıyaka fotoğraf rotası">
+    <div id="stage">
+      <div id="frame">
+        <img id="scene" draggable="false" alt="">
+        <button id="detail" class="round" aria-label="Ayrıntıyı incele"><svg><use href="#camera"/></svg></button>
+      </div>
+    </div>
+    <div id="veil"></div>
+    <header>
+      <button id="album"><svg><use href="#grid"/></svg> Albüm <span id="count"></span></button>
+      <a id="walk" href="./index.html"><svg><use href="#cube"/></svg>3B yürü</a>
+      <button class="round" id="hide" aria-label="Arayüzü gizle" title="Arayüzü gizle (H)"><svg><use href="#eye"/></svg></button>
+    </header>
+    <footer>
+      <div class="caption" aria-live="polite">
+        <div id="category"></div><h1 id="title"></h1>
+        <p id="tip"></p>
+      </div>
+      <nav aria-label="Sahneler">
+        <button class="round" id="prev" aria-label="Önceki sahne"><svg><use href="#arrow"/></svg></button>
+        <button id="next"><span></span><svg><use href="#arrow"/></svg></button>
+      </nav>
+    </footer>
+    <div id="message" role="status">Sahne hazırlanıyor…</div>
+    <section id="note" hidden aria-live="polite">
+      <button id="back" aria-label="Ayrıntıyı kapat" class="round"><svg><use href="#close"/></svg></button>
+      <div id="stamp"></div><h2></h2><p></p>
+      <a id="action" href="./index.html"></a>
+    </section>
+  </main>
+  <dialog id="book" aria-labelledby="book-title">
+    <div class="book-head"><h2 id="book-title">Karşıyaka albümü</h2><button class="round" id="close-book" aria-label="Albümü kapat"><svg><use href="#close"/></svg></button></div>
+    <p id="progress"></p><div id="gallery"></div>
+    <p class="credit">Yön tuşlarıyla gez, E ile ayrıntıyı incele. Çift dokunarak yakınlaş, sürükleyerek çevrene bak. H ile arayüzü gizleyebilirsin.</p>
+    <p class="credit">Görseller oyun sahnelerinden yapay zekâyla üretildi. Gerçek sokaklarda bazı ayrıntılar farklı olabilir.</p>
+  </dialog>
+  <script type="module" src="./macera.js"></script>
+</body>
+</html>
