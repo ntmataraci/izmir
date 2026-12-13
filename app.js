@@ -1,0 +1,638 @@
+import {createSailing} from './kayik-seyir.js';
+import {boatShop} from './kayik-satis.js';
+import {createRockMusic} from './bar-muzigi.js';
+import {createTransit} from './sefer.js';
+import {PORTS} from './iskeleler.js';
+import {AX,AZ} from './alsancak.js';
+import {createShine} from './boya-oyunu.js';
+import * as T from './vendor/three.module.min.js';
+import {createWorld} from './world.js';
+import {STOPS,TOUR,BAZAAR_TOUR,FOOD_TOUR,CAMI_TOUR,ALAYBEY_TOUR,SCHOOL_TOUR,CROSSING_TOUR,NEIGHBORHOOD,closestStop,KARSIYAKA_STOPS} from './route.js';
+import {KORDON} from './data/kordon_osm.js';
+import {loadCharacters} from './karakter.js';
+import {createLens} from './objektif.js';
+import {createGoogleMapController,streetViewUrl,googleMapsUrl} from './googlemap.js';
+import {createInteraction} from './etkilesim.js';
+import {createFishing} from './balik.js';
+import {createFreeThrow} from './basket.js';
+import {createWalletUI} from './cuzdan.js';
+import {createMusselStall} from './midye.js';
+import {createLiftRide} from './asansor-binis.js';
+import {createTaxi} from './taksi.js';
+import {createStreetSong} from './dario-muzigi.js';
+import {KARATAS} from './data/asansor_osm.js';
+import {BOSTANLI} from './data/bostanli_osm.js';
+import {createEvents} from './olaylar.js';
+import {createAmbience} from './ortam-sesi.js';
+let ambience=null,seaRough=.4; // ortam sesi ve havadan gelen deniz dalgalılığı
+
+const $=id=>document.getElementById(id);
+const app=$('app'),container=$('world');
+const updateRock=createRockMusic($('rock-toggle'));
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const coarse=matchMedia('(pointer: coarse)').matches;
+const keys=new Set(),visited=new Set();
+let world,renderer,camera,characters=null,gmap=null;
+let sailing=null,shop=null,transit=null,lens=null,inter=null,fishing=null,hoops=null,shine=null,walletUI=null,stall=null,lift=null,taxi=null,events=null;
+const updateSong=createStreetSong($('dario-toggle'),(...a)=>toast(...a));
+let mode='overview',currentStop=0,hasStarted=false,lightIndex=0;
+let yaw=Math.PI,pitch=0,elapsed=0,walkingDistance=0;
+let tour=null,transition=null,lastTime=0,lastUI=0,pointer=null,toastTimer;
+const player=new T.Vector3().fromArray(STOPS[0].position);
+const EYE=1.65;
+const ORBIT_HOME={theta:.62,phi:.9,radius:620,target:[-110,0,-80]};
+const orbit={theta:ORBIT_HOME.theta,phi:ORBIT_HOME.phi,radius:ORBIT_HOME.radius,target:new T.Vector3().fromArray(ORBIT_HOME.target)};
+const joy={x:0,y:0,pointerId:null};
+const lookTarget=new T.Vector3(),projected=new T.Vector3();
+
+function icon(id,name){$(id).querySelector('use').setAttribute('href','#i-'+name)}
+function toast(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('visible'),3800)}
+function showError(error){
+  console.error('3D scene unavailable:',error);
+  $('loading').hidden=true;$('error').hidden=false;
+  const stop=hasStarted?currentStop+1:Number(new URLSearchParams(location.search).get('durak'));
+  if(stop>=1&&stop<=KARSIYAKA_STOPS)$('photo-fallback').href='./macera.html?durak='+stop;
+  if(renderer)renderer.setAnimationLoop(null);
+}
+
+try{
+  renderer=new T.WebGLRenderer({antialias:!coarse,alpha:false,powerPreference:'high-performance',logarithmicDepthBuffer:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,coarse?1.5:1.8));
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.shadowMap.enabled=!coarse;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+  container.appendChild(renderer.domElement);
+  camera=new T.PerspectiveCamera(coarse?62:56,innerWidth/innerHeight,.2,7000);
+  lens=createLens(renderer,camera,coarse);
+  world=createWorld({lowPower:coarse,maxAnisotropy:Math.min(8,renderer.capabilities.getMaxAnisotropy()),keepClear:STOPS.map(s=>[s.position[0],s.position[2]])});
+  setup();
+  sailing=createSailing({world,player,camera,getFishing:()=>fishing,toast,reducedMotion,
+    release:()=>releaseInput(),restore:(a,p)=>{yaw=a;pitch=p}});
+  shop=boatShop({board:b=>{sailing.board(b,yaw,pitch);if(!ambience)toggleSound(false)},boats:world.boats,player,getYaw:()=>yaw,
+    active:()=>free()&&!lift?.busy&&!taxi?.busy,release:()=>releaseInput()});
+  // Şehir olayları (kavga, kapkaç, kalp masajı, söğüşçü…). Tuşları ilk dinleyen olsun diye önce kurulur.
+  {
+    const musicStops=STOPS.filter(s=>['izgu','dario-moreno'].includes(s.id));
+    const piers=STOPS.filter(s=>/İskele/.test(s.short+s.title)).map(s=>[s.position[0],s.position[2]]);
+    const bazaar=BAZAAR_TOUR.map(n=>n.p).filter(p=>Math.hypot(p[0]-STOPS[0].position[0],p[1]-STOPS[0].position[2])>60);
+    const tandir=world.interactions.spots.filter(s=>s.kind==='tandir');
+    events=createEvents({toast,forced:new URLSearchParams(location.search).get('olay'),
+      isHud:()=>!sailing?.active&&mode==='walk'&&!tour,
+      isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!transit?.busy&&!stall?.busy&&!hoops?.busy&&!shine?.busy&&!inter?.seat&&!lift?.busy&&!taxi?.busy&&
+        (!fishing||fishing.state==='none')&&app.classList.contains('menu-closed')&&!document.querySelector('dialog[open]'),
+      release:()=>{keys.clear();pointer=null;resetJoystick();container.classList.remove('dragging');resumeWalk()},
+      where:()=>{
+        const x=player.x,z=player.z,sh=world.shore(x,z).d,south=z>AZ-400&&x>AX-2785;
+        const pier=piers.some(([a,b])=>Math.hypot(x-a,z-b)<45);
+        return {muzik:musicStops.some(({position:p})=>Math.hypot(x-p[0],z-p[2])<65),sahil:sh<35,kordon:south&&sh<45,carsi:sh>50&&bazaar.some(([a,b])=>Math.hypot(x-a,z-b)<16),iskele:pier,
+          turist:pier||(z>AZ-400&&sh<80),sogus:tandir.some(s=>Math.hypot(x-s.x,z-s.z)<s.r+2.5)};
+      }});
+  }
+  transit=createTransit({world,camera,player,reducedMotion,toast,
+    active:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!hoops?.busy&&!inter?.seat&&!shine?.busy&&!fishing?.busy&&!stall?.busy&&
+      app.classList.contains('menu-closed')&&!document.querySelector('dialog[open]'),
+    release:()=>{keys.clear();pointer=null;resetJoystick();container.classList.remove('dragging');resumeWalk()},
+    arrive:(back,key)=>{
+      if(back){gotoStop(0);return}
+      const pier=key&&key!=='alsancak'&&PORTS[key];
+      if(pier){player.set(pier.gate[0],1.73,pier.gate[1]);yaw=pier.face;pitch=.012;return}
+      player.set(AX,1.73,AZ-32);yaw=Math.PI;pitch=.012;
+    },
+    pose:(x,z,angle,dt)=>{player.set(x,1.73,z);yaw+=wrap(angle-yaw)*Math.min(1,dt*4.8);pitch*=1-Math.min(1,dt*3)}
+  });
+  const rideLink=new URLSearchParams(location.search).get('tur');
+  if(rideLink==='vapur'||rideLink==='metro')goToTerminal(rideLink==='metro');
+  // Tezgâhtayken şehir ve diğer oyunların girdi döngüsü durur.
+  shine=createShine({player,reducedMotion,
+    isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!hoops?.busy&&!stall?.busy&&(!fishing||fishing.state==='none')&&!inter?.seat&&
+      app.classList.contains('menu-closed')&&!document.querySelector('dialog[open]'),
+    release:()=>{keys.clear();resetJoystick();pointer=null;container.classList.remove('dragging');resumeWalk()}});
+  // Sahilde kendi midye tezgâhın (M). Tezgâhtayken tuşların hepsini o alır, bu yüzden önce kurulur.
+  stall=createMusselStall({scene:world.scene,world,getPlayer:()=>player,getYaw:()=>yaw,toast,
+    setPose:(x,z,y,p)=>{player.x=x;player.z=z;player.y=world.heightAt(x,z)+EYE;yaw=y;pitch=p;keys.clear()},
+    isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!hoops?.busy&&!shine?.busy&&!inter?.seat&&(!fishing||fishing.state==='none')&&!$('help-dialog').open});
+  // Alaybey basket sahası: serbest atış düellosu.
+  hoops=createFreeThrow({scene:world.scene,camera,court:world.court,getPlayer:()=>player,toast,
+    setPose:(x,z,y,p)=>{player.x=x;player.z=z;player.y=world.heightAt(x,z)+EYE;yaw=y;pitch=p;keys.clear()},
+    isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!stall?.busy&&!$('help-dialog').open});
+  // Kıyıda balık tutma (O: olta at). Boşluk tuşunu satıcılardan önce dinler.
+  fishing=createFishing({getBoat:()=>sailing.tackle,scene:world.scene,camera,world,getPlayer:()=>player,toast,quick:new URLSearchParams(location.search).get('balik')==='hizli',
+    isActive:()=>mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!stall?.busy&&!$('help-dialog').open});
+  // Barmen, dönerci ve fırıncılarla konuşma; masaya ve banka oturma.
+  inter=createInteraction({scene:world.scene,camera,spots:world.interactions.spots,seats:world.interactions.seats,toast,
+    isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!stall?.busy&&!$('help-dialog').open,getPlayer:()=>player,
+    onSit:s=>{yaw=s.yaw;pitch=s.table?-.42:-.08;keys.clear()}});
+  // Cüzdan: balık satışı ve basket kazandırır, yeme içme harcatır.
+  walletUI=createWalletUI(()=>mode==='walk'&&!tour);
+  // Yürüyerek ulaşılamayan bölgeler: taksi (T) ve Karataş'ta Tarihi Asansör (B).
+  const free=()=>!sailing?.active&&mode==='walk'&&!tour&&!transit?.busy&&!stall?.busy&&!hoops?.busy&&!shine?.busy&&!inter?.seat&&
+    (!fishing||fishing.state==='none')&&app.classList.contains('menu-closed')&&!document.querySelector('dialog[open]');
+  const releaseInput=()=>{keys.clear();pointer=null;resetJoystick();container.classList.remove('dragging');resumeWalk()};
+  lift=createLiftRide({scene:world.scene,getPlayer:()=>player,getView:()=>({yaw,pitch}),toast,eye:EYE,
+    setPose:(x,y,z,yw,p)=>{player.set(x,y,z);yaw=yw;pitch=p;keys.clear()},
+    isActive:()=>free()&&!taxi?.busy});
+  taxi=createTaxi({stops:STOPS,getPlayer:()=>player,toast,release:releaseInput,go:i=>gotoStop(i),
+    isActive:()=>free()&&!lift?.busy,
+    spots:[{name:'Tarihi Asansör',sub:'Karataş · Dario Moreno Sokağı',stop:27},{name:'Karşıyaka İskelesi',sub:'Vapur · Çarşı',stop:0},
+      {name:'Alsancak İskelesi',sub:'Vapur · Kordon',stop:21},{name:'Konak İskelesi',sub:'Vapur · Konak Pier',stop:26},
+      {name:'Bostanlı İskelesi',sub:'Vapur · Barınak · Uçan Yunuslar',stop:31}]});
+  renderer.setAnimationLoop(animate);
+  loadCharacters(world).then(c=>{characters=c}).catch(err=>console.warn('Karakterler yüklenemedi:',err));
+  window.__tourDebug={getState:()=>({mode,currentStop,position:player.toArray(),yaw,pitch,visited:[...visited],tour:tour?{segment:tour.segment,paused:tour.paused}:null,stats:world.stats,orbit:{theta:orbit.theta,phi:orbit.phi,radius:orbit.radius,target:orbit.target.toArray()}}),canWalk:(x,z)=>world.canWalk(x,z),gotoStop:i=>gotoStop(i),setOrbit:o=>{Object.assign(orbit,{theta:o.theta??orbit.theta,phi:o.phi??orbit.phi,radius:o.radius??orbit.radius});if(o.target)orbit.target.fromArray(o.target)},setLight:i=>{lightIndex=i;world.setLighting(i)},look:(y,p)=>{yaw=y;pitch=p},olay:id=>events?.force(id),teklif:id=>events?.offer(id)};
+}catch(error){showError(error)}
+
+function setWalkMenu(open){
+  const button=$('menu-toggle');
+  button.hidden=mode!=='walk';
+  app.classList.toggle('menu-closed',mode==='walk'&&!open);
+  if(open)requestAnimationFrame(()=>document.querySelector('.stop.active')?.scrollIntoView({block:'nearest'}));
+  button.setAttribute('aria-expanded',String(open));
+  const label=open?'Menüyü kapat':'Menüyü aç';
+  button.setAttribute('aria-label',label);
+  button.title=label+' (Esc)';
+  icon('menu-toggle',open?'close':'menu');
+}
+function resumeWalk(){
+  if(mode!=='walk')return;
+  if($('help-dialog').open)$('help-dialog').close();
+  if(!app.classList.contains('menu-closed'))setWalkMenu(false);
+  if(document.activeElement!==container)container.focus({preventScroll:true});
+}
+function setView(next,opts={}){
+  if(next!=='walk')sailing?.dock();
+  mode=next;app.classList.toggle('is-overview',mode==='overview');app.classList.toggle('is-walk',mode==='walk');
+  setWalkMenu(false);
+  $('mode-walk').classList.toggle('active',mode==='walk');$('mode-overview').classList.toggle('active',mode==='overview');
+  $('mode-walk').setAttribute('aria-pressed',String(mode==='walk'));$('mode-overview').setAttribute('aria-pressed',String(mode==='overview'));
+  $('intro').hidden=mode!=='overview'||hasStarted;
+  $('place-card').hidden=mode!=='walk';
+  $('overview-hint').hidden=mode!=='overview';
+  $('joystick').hidden=mode!=='walk'||!!tour;
+  if(mode==='walk'){$('world').setAttribute('aria-label','3D yürüyüş. W A S D veya yön tuşlarıyla yürü. Basılı tutup sürükleyerek etrafına bak.');if(!opts.noVisit)visit(currentStop)}
+  else $('world').setAttribute('aria-label','3D kuş bakışı görünüm. Sürükleyerek şehri çevir. Fare tekerleğiyle yaklaş veya uzaklaş.');
+  keys.clear();joy.x=joy.y=0;
+}
+function updateLiveMapLink(){
+  const el=$('real-map');if(!el)return;
+  // Karşı kıyıda körfez sıkıştırılmış olduğundan koordinat yerine durağın adıyla aranır.
+  const south=mode==='walk'?player.z>AZ-400:STOPS[currentStop].side!==undefined;
+  if(south){
+    const s=mode==='walk'?STOPS[closestStop(player.x,player.z).index]:STOPS[currentStop];
+    el.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(s.query);
+    el.title='Gerçek konumu Google Haritalar\'da aç';
+  }else if(mode==='walk'){
+    el.href=streetViewUrl(player.x,player.z,yaw,pitch);
+    el.title='Bulunduğun konumu Google Street View ile aç';
+  }else{
+    const p=STOPS[currentStop];
+    el.href=p.pano?'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+p.pano+'&heading='+p.heading:googleMapsUrl(p.position[0],p.position[2],{satellite:true});
+    el.title='Gerçek konumu Google Haritalar\'da aç';
+  }
+}
+function updatePlace(index){
+  currentStop=index;const p=STOPS[index];
+  $('photo-here').href='./macera.html?durak='+(index+1);
+  $('photo-here').style.display=index<KARSIYAKA_STOPS?'':'none';
+  $('place-eyebrow').textContent=String(index+1).padStart(2,'0')+' / '+p.category;
+  $('place-title').textContent=p.title;$('place-description').textContent=p.description;
+  updateLiveMapLink();
+  $('neighborhood-tour').hidden=index<7||index>14;
+  $('cami-tour').hidden=![2,18,19].includes(index);
+  $('ride-link').hidden=index!==0&&index!==20;
+  $('ride-link').textContent=index===20?'Alaybey İZBAN · 100 ₺':'Alsancak vapuru · 100 ₺';
+  $('alaybey-tour').hidden=index!==20;
+  $('school-tour').hidden=index!==12;
+  $('food-tour').hidden=index!==18;
+  $('bazaar-tour').hidden=![0,15].includes(index);
+  $('dario-toggle').hidden=p.side!=='karatas';
+  $('next-stop').innerHTML=(index===STOPS.length-1?'İskeleye dön':'Sonraki durak')+' <svg><use href="#i-arrow"/></svg>';
+  document.querySelectorAll('.stop').forEach((button,i)=>{button.classList.toggle('active',i===index&&mode==='walk');button.setAttribute('aria-current',i===index&&mode==='walk'?'location':'false')});
+}
+function visit(index){
+  const previous=visited.size;visited.add(index);updatePlace(index);
+  document.querySelectorAll('[data-stop]').forEach(b=>b.classList.toggle('visited',visited.has(Number(b.dataset.stop))));
+  $('visit-count').textContent=visited.size+' / '+STOPS.length+' keşfedildi';
+  if(visited.size===STOPS.length&&previous<STOPS.length)toast('Tüm durakları keşfettin. İstersen serbestçe gezmeye devam et.');
+}
+function angleFromTarget(pos,target){return Math.atan2(-(target[0]-pos[0]),-(target[2]-pos[2]))}
+function wrap(a){return Math.atan2(Math.sin(a),Math.cos(a))}
+function gotoStop(index,{guide=false}={}){
+  sailing?.dock();transit?.stopWalk();lift?.cancel();
+  document.body.classList.remove('in-als');
+  if(!guide)stopTour(false);
+  transition=null;hasStarted=true;
+  const p=STOPS[index];player.fromArray(p.position);player.y=world.heightAt(player.x,player.z)+EYE;yaw=angleFromTarget(p.position,p.target);pitch=p.pitch??.025;
+  currentStop=index;setView('walk');updatePlace(index);container.focus({preventScroll:true});
+  document.querySelector('.stop.active')?.scrollIntoView({block:'nearest'});
+}
+function home(){
+  stopTour(false);transition=null;hasStarted=false;
+  orbit.theta=ORBIT_HOME.theta;orbit.phi=ORBIT_HOME.phi;orbit.radius=innerWidth<560?780:ORBIT_HOME.radius;orbit.target.fromArray(ORBIT_HOME.target);
+  setView('overview');updatePlace(currentStop);
+}
+function startTour(route=TOUR){
+  const north=route===NEIGHBORHOOD;
+  gotoStop(route.find(n=>n.stop!==undefined).stop,{guide:true});
+  if(route[0].stop===undefined){
+    const {p,look}=route[0];
+    player.set(p[0],world.heightAt(...p)+EYE,p[1]);pitch=.072;
+    yaw=Math.atan2(p[0]-look[0],p[1]-look[1]);
+  }
+  tour={route,north,segment:0,progress:0,pause:route[0].pause,paused:false,
+    count:route[0].stop===undefined?0:1,total:route.filter(n=>n.stop!==undefined).length,
+    title:route===ALAYBEY_TOUR?'Migros arkasından Alaybey İZBAN’a':route===SCHOOL_TOUR?'Ankara İlkokulu avlusu':route===CAMI_TOUR?'Çarşıdan M. Kemalpaşa Camii’ne':route===FOOD_TOUR?'1690 Sokak’ta yürüyüş':north?'1705’ten 1851/2’ye':route===TOUR?'Kıyıdan çarşıya':'Pan Kitabevi’ne doğru'};
+  $('tour-player').hidden=false;$('tour-pause').setAttribute('aria-label','Turu duraklat');icon('tour-pause','pause');
+  $('tour-title').textContent=tour.title;$('tour-progress').style.width='0%';$('tour-counter').textContent=tour.count+' / '+tour.total;
+  $('joystick').hidden=true;
+}
+function stopTour(notify=false){
+  if(!tour)return;tour=null;$('tour-player').hidden=true;$('joystick').hidden=mode!=='walk';
+  resumeWalk();
+  if(notify)toast('Serbest yürüyüşe geçtin. Yön artık sende.');
+}
+function toggleTourPause(){if(!tour)return;tour.paused=!tour.paused;icon('tour-pause',tour.paused?'play':'pause');$('tour-pause').setAttribute('aria-label',tour.paused?'Tura devam et':'Turu duraklat');$('tour-title').textContent=tour.paused?'Bir nefeslik mola':tour.title}
+function updateTour(dt){
+  if(!tour||tour.paused)return;
+  const node=tour.route[tour.segment];
+  const viewingEntrance=tour.pause>0 && STOPS[node.stop]?.pitch!=null;
+  pitch=T.MathUtils.lerp(pitch,viewingEntrance ? STOPS[node.stop].pitch : .025,dt*1.8);
+  if(tour.pause>0){
+    const targetYaw=Math.atan2(-(node.look[0]-player.x),-(node.look[1]-player.z));
+    yaw+=wrap(targetYaw-yaw)*Math.min(1,dt*1.5);
+    tour.pause-=dt;return;
+  }
+  const next=tour.route[tour.segment+1];
+  if(node.signal&&tour.progress===0){
+    const forward=Math.atan2(-(node.look[0]-player.x),-(node.look[1]-player.z));
+    yaw+=wrap(forward-yaw)*Math.min(1,dt*3);
+    if(world.signal.left<5){
+      $('tour-title').textContent='Yaya ışığını bekliyoruz';
+      return;
+    }
+    $('tour-title').textContent=tour.title;
+  }
+  if(!next){
+    const message=tour.route===ALAYBEY_TOUR?'Alaybey İZBAN girişindesin. Meydana dönüp 1671 Sokak’a çıkabilirsin.':tour.route===SCHOOL_TOUR?'Okulun avlusundasın. Kapıdan Ulvi Başman Sokağı’na dönebilirsin.':tour.route===CAMI_TOUR?'M. Kemalpaşa Camii’ne geldin. Meydanda serbestçe yürüyebilirsin.':tour.route===FOOD_TOUR?'Karşında çarşı girişi. Sokağı yürüyerek keşfedebilirsin.':tour.north?'1851/2 Sokak’ın sonuna geldin.':tour.route===TOUR?'Tur tamamlandı. Çarşıda gezmeye devam edebilir veya iskeleye dönebilirsin.':'Kitabevindesin. Rafların arasında serbestçe dolaşabilirsin.';
+    stopTour(false);toast(message);return;
+  }
+  const distance=Math.hypot(next.p[0]-node.p[0],next.p[1]-node.p[1]);
+  const speed=node.signal?4:(next.speed??7);
+  tour.progress=Math.min(1,tour.progress+dt*speed/Math.max(distance,.01));
+  player.x=T.MathUtils.lerp(node.p[0],next.p[0],tour.progress);player.z=T.MathUtils.lerp(node.p[1],next.p[1],tour.progress);
+  player.y=T.MathUtils.lerp(player.y,world.heightAt(player.x,player.z)+EYE,Math.min(1,dt*6));
+  // During travel, look towards the next waypoint for a comfortable continuous walk.
+  const travelYaw=Math.atan2(-(next.p[0]-node.p[0]),-(next.p[1]-node.p[1]));
+  yaw+=wrap(travelYaw-yaw)*Math.min(1,dt*2.2);
+  if(tour.progress>=1){
+    tour.segment++;tour.progress=0;tour.pause=next.pause||0;
+    if(next.stop!==undefined){visit(next.stop);$('tour-counter').textContent=(++tour.count)+' / '+tour.total}
+  }
+  $('tour-progress').style.width=((tour.segment+tour.progress)/(tour.route.length-1)*100)+'%';
+}
+
+function goToTerminal(train){
+  gotoStop(train?20:0);
+  if(train){player.set(72,1.73,-569.5);yaw=Math.atan2(-.798,.602);pitch=.062}
+  transit.open();
+}
+function setup(){
+  if(innerWidth<560)orbit.radius=780;
+  STOPS.forEach((p,i)=>{
+    const el=document.createElement('button');el.className='poi-marker';el.dataset.stop=String(i);el.setAttribute('aria-label',p.title+' durağına git');el.innerHTML='<span>'+String(i+1).padStart(2,'0')+'</span>'+p.short;
+    el.addEventListener('click',()=>gotoStop(i));$('markers').appendChild(el);
+  });
+  document.querySelectorAll('.stop').forEach(el=>el.addEventListener('click',()=>gotoStop(Number(el.dataset.stop))));
+  $('start').addEventListener('click',()=>gotoStop(0));
+  $('menu-toggle').addEventListener('click',()=>{
+    setWalkMenu(app.classList.contains('menu-closed'));
+    if(app.classList.contains('menu-closed'))container.focus({preventScroll:true});
+  });
+  $('start-tour').addEventListener('click',()=>startTour());
+  $('neighborhood-tour').addEventListener('click',()=>startTour(NEIGHBORHOOD));
+  $('cami-tour').addEventListener('click',()=>startTour(CAMI_TOUR));
+  $('ride-link').addEventListener('click',()=>goToTerminal(currentStop===20));
+  $('alaybey-tour').addEventListener('click',()=>startTour(ALAYBEY_TOUR));
+  $('school-tour').addEventListener('click',()=>startTour(SCHOOL_TOUR));
+  $('food-tour').addEventListener('click',()=>startTour(FOOD_TOUR));
+  $('bazaar-tour').addEventListener('click',()=>startTour(currentStop===15?CROSSING_TOUR:BAZAAR_TOUR));
+  $('mode-walk').addEventListener('click',()=>{hasStarted=true;setView('walk');updatePlace(currentStop);container.focus({preventScroll:true})});
+  $('mode-overview').addEventListener('click',()=>{stopTour(false);transition=null;setView('overview');updatePlace(currentStop)});
+  $('home').addEventListener('click',home);
+  $('next-stop').addEventListener('click',()=>gotoStop((currentStop+1)%STOPS.length));
+  $('tour-pause').addEventListener('click',toggleTourPause);$('tour-stop').addEventListener('click',()=>stopTour(true));
+  function applyLight(index){
+    const p=world.setLighting(index);
+    lightIndex=index;
+    $('time-label').textContent=p.name;
+    $('time-toggle').setAttribute('aria-label','Işık: '+p.name+'. Değiştirmek için tıkla.');
+    app.classList.toggle('night',p.night);
+    icon('time-toggle',p.night?'moon':'sun');
+    document.querySelectorAll('[data-group="isik"] button').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.v)===index+1)));
+  }
+  $('time-toggle').addEventListener('click',()=>applyLight((lightIndex+1)%world.lightPresets.length));
+  // Mevsim ve hava paneli
+  const applyWeather=(season,weather)=>{
+    const r=world.setWeather(season,weather);
+    $('weather-label').textContent=r.seasonName+' · '+r.weatherName;
+    $('weather-toggle').setAttribute('aria-label','Mevsim ve hava: '+r.seasonName+', '+r.weatherName.toLocaleLowerCase('tr')+'. Seçmek için tıkla.');
+    document.querySelectorAll('.weather-chips:not([data-group="isik"]) button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(b.parentElement.dataset.group==='mevsim'?r.season:r.weather))));
+    app.dataset.hava=r.weather;seaRough=r.rough;ambience?.setWind(r.rough);
+  };
+  const weatherPanel=$('weather-panel');
+  const closeWeather=()=>{weatherPanel.hidden=true;$('weather-toggle').setAttribute('aria-expanded','false')};
+  $('weather-toggle').addEventListener('click',e=>{e.stopPropagation();weatherPanel.hidden=!weatherPanel.hidden;$('weather-toggle').setAttribute('aria-expanded',String(!weatherPanel.hidden))});
+  weatherPanel.addEventListener('click',e=>{
+    e.stopPropagation();
+    const b=e.target.closest('button[data-v]');if(!b)return;
+    if(b.parentElement.dataset.group==='isik')applyLight(Number(b.dataset.v)-1);
+    else if(b.parentElement.dataset.group==='mevsim')applyWeather(b.dataset.v);else applyWeather(undefined,b.dataset.v);
+  });
+  document.addEventListener('click',()=>{if(!weatherPanel.hidden)closeWeather()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!weatherPanel.hidden)closeWeather()});
+  $('help').addEventListener('click',()=>{keys.clear();if(tour&&!tour.paused)toggleTourPause();$('help-dialog').showModal()});
+  $('help-close').addEventListener('click',()=>$('help-dialog').close());
+  $('help-go').addEventListener('click',()=>{$('help-dialog').close();if(mode==='overview')gotoStop(0);else resumeWalk()});
+  $('help-dialog').addEventListener('click',e=>{const r=$('help-dialog').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('help-dialog').close()});
+  $('fullscreen').addEventListener('click',async()=>{
+    try{if(!document.fullscreenElement){if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else toast('Bu tarayıcı tam ekranı desteklemiyor. Tarayıcı menüsünü kullanabilirsin.')}else await document.exitFullscreen()}catch{toast('Tam ekran bu tarayıcıda açılamadı.')}
+  });
+  document.addEventListener('fullscreenchange',()=>$('fullscreen').setAttribute('aria-label',document.fullscreenElement?'Tam ekrandan çık':'Tam ekran'));
+  $('sound-toggle').addEventListener('click',()=>toggleSound());
+  gmap=createGoogleMapController({
+    getState:()=>({mode,position:player.toArray(),yaw,pitch,orbitTarget:orbit.target.toArray(),orbitTheta:orbit.theta}),
+    onToast:toast,
+    onSatelliteApply:res=>world.setSatelliteOverlay?.(res)
+  });
+  $('street-view-btn')?.addEventListener('click',()=>gmap.openTab('street'));
+  $('map-toggle').addEventListener('click',()=>{const closed=$('minimap-card').classList.toggle('collapsed');$('map-toggle').textContent=closed?'+':'−';$('map-toggle').setAttribute('aria-label',closed?'Küçük haritayı göster':'Küçük haritayı gizle');$('map-toggle').title=closed?'Haritayı göster':'Haritayı gizle'});
+  $('map-button').addEventListener('click',e=>{
+    const r=$('minimap').getBoundingClientRect();const px=(e.clientX-r.left)/r.width*500,py=(e.clientY-r.top)/r.height*284;
+    let best=0,dist=Infinity;STOPS.forEach((s,i)=>{const p=mapXY(s.position[0],s.position[2]);let d=Math.hypot(p[0]-px,p[1]-py);if(d<dist){dist=d;best=i}});gotoStop(best);
+  });
+  setupInput();updatePlace(0);
+  // Doğrudan bağlantı: ?durak=1..27, ?tur=vapur/metro/alaybey/ankara/camii/1690/1705/carsi/gecit/kitabevi ve ?isik=1..3
+  const params=new URLSearchParams(location.search);
+  const northStart=params.get('tur')==='1705'||['8','9','10','11','12','14','15'].includes(params.get('durak'));
+  const li=Number(params.get('isik')??(northStart?2:1));
+  applyLight(Number.isInteger(li)&&li>=1&&li<=world.lightPresets.length?li-1:0);
+  // ?mevsim=kis/bahar/yaz/sonbahar ve ?hava=acik/bulutlu/ruzgarli/yagmur/kar. Mevsim verilmezse takvimden gelir.
+  const month=new Date().getMonth();
+  const calendarSeason=month<2||month===11?'kis':month<5?'bahar':month<8?'yaz':'sonbahar';
+  applyWeather(params.get('mevsim')||calendarSeason,params.get('hava')||'acik');
+  const di=Number(params.get('durak'));if(di>=1&&di<=STOPS.length)gotoStop(di-1);
+  if(params.get('tur')==='alaybey')startTour(ALAYBEY_TOUR);
+  if(params.get('tur')==='ankara')startTour(SCHOOL_TOUR);
+  if(params.get('tur')==='camii')startTour(CAMI_TOUR);
+  if(params.get('tur')==='1690')startTour(FOOD_TOUR);
+  if(params.get('tur')==='1705')startTour(NEIGHBORHOOD);
+  if(params.get('tur')==='carsi')startTour(BAZAAR_TOUR);
+  if(params.get('tur')==='gecit')startTour(CROSSING_TOUR);
+  if(params.get('tur')==='kitabevi')startTour(BAZAAR_TOUR.slice(BAZAAR_TOUR.findIndex(n=>n.stop===16)));
+  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();showError(new Error('WebGL bağlamı kayboldu.'))});
+  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();resetJoystick()}lastTime=performance.now()});
+}
+
+function setupInput(){
+  document.addEventListener('keydown',e=>{
+    if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;
+    const movement=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyQ','KeyE'];
+    if($('help-dialog').open && (mode!=='walk'||!movement.includes(e.code)))return;
+    if(movement.includes(e.code)){
+      e.preventDefault();if(mode!=='walk')return;
+      resumeWalk();
+      if(tour)stopTour(true);keys.add(e.code);
+    }
+    if(e.code==='ShiftLeft'||e.code==='ShiftRight')keys.add(e.code);
+    if(e.code==='Space'&&tour&&document.activeElement===container){e.preventDefault();toggleTourPause()}
+    if(e.code==='Escape'&&!e.repeat){
+      keys.clear();resetJoystick();
+      if(mode==='walk')$('menu-toggle').click();
+    }
+  });
+  document.addEventListener('keyup',e=>keys.delete(e.code));
+  window.addEventListener('blur',()=>{keys.clear();pointer=null;resetJoystick();container.classList.remove('dragging')});
+  container.addEventListener('contextmenu',e=>e.preventDefault());
+  container.addEventListener('pointerdown',e=>{
+    if((e.button!==0&&e.button!==2)||pointer)return;
+    resumeWalk();
+    container.setPointerCapture(e.pointerId);pointer={id:e.pointerId,x:e.clientX,y:e.clientY,pan:mode==='overview'&&(e.button===2||e.shiftKey)};container.classList.add('dragging');
+  });
+  container.addEventListener('pointermove',e=>{
+    if(!pointer||e.pointerId!==pointer.id)return;
+    const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.x=e.clientX;pointer.y=e.clientY;
+    if(mode==='overview'&&pointer.pan){
+      // Kuş bakışında haritayı kaydır (sağ tık veya Shift + sürükle)
+      const k=orbit.radius*.0018,sx=Math.cos(orbit.theta),sz=-Math.sin(orbit.theta),fx=-Math.sin(orbit.theta),fz=-Math.cos(orbit.theta);
+      orbit.target.x=T.MathUtils.clamp(orbit.target.x-(sx*dx-fx*dy)*k,-1000,1080);
+      orbit.target.z=T.MathUtils.clamp(orbit.target.z-(sz*dx-fz*dy)*k,-780,420);
+    }
+    else if(mode==='overview'){orbit.theta-=dx*.006;orbit.phi=T.MathUtils.clamp(orbit.phi-dy*.005,.22,1.35)}
+    else {yaw-=dx*.0038;pitch=T.MathUtils.clamp(pitch-dy*.0038,-1.1,1.12)}
+  });
+  const release=e=>{if(pointer?.id===e.pointerId){pointer=null;container.classList.remove('dragging')}};
+  container.addEventListener('pointerup',release);container.addEventListener('pointercancel',release);container.addEventListener('lostpointercapture',release);
+  container.addEventListener('wheel',e=>{if(mode==='overview'){e.preventDefault();orbit.radius=T.MathUtils.clamp(orbit.radius*(1+e.deltaY*.0011),60,1500)}},{passive:false});
+  const joystick=$('joystick');
+  joystick.addEventListener('pointerdown',e=>{
+    if(joy.pointerId!==null)return;
+    e.preventDefault();
+    resumeWalk();
+    joy.pointerId=e.pointerId;
+    joystick.setPointerCapture(e.pointerId);
+    if(tour)stopTour(true);
+    moveJoystick(e);
+  });
+  joystick.addEventListener('pointermove',e=>{if(e.pointerId===joy.pointerId){e.preventDefault();moveJoystick(e)}});
+  ['pointerup','pointercancel','lostpointercapture'].forEach(evt=>joystick.addEventListener(evt,e=>{if(e.pointerId===joy.pointerId)resetJoystick()}));
+}
+function moveJoystick(e){
+  const r=$('joystick').getBoundingClientRect(),radius=r.width*.32;
+  let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);const len=Math.hypot(dx,dy);
+  if(len>radius){dx=dx/len*radius;dy=dy/len*radius}joy.x=dx/radius;joy.y=dy/radius;
+  $('joystick-knob').style.transform=`translate(${dx}px,${dy}px)`;
+}
+function resetJoystick(){joy.x=joy.y=0;joy.pointerId=null;$('joystick-knob').style.transform='translate(0,0)'}
+function updatePlayer(dt){
+  if(tour){updateTour(dt);return}
+  if($('help-dialog').open)return;
+  if(keys.has('KeyQ'))yaw+=dt*1.5;if(keys.has('KeyE'))yaw-=dt*1.5;
+  let f=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-joy.y;
+  let r=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)+joy.x;
+  if(sailing?.active){
+    yaw=sailing.update(dt,Math.max(-1,Math.min(1,f)),Math.max(-1,Math.min(1,r)));
+    return;
+  }
+  let len=Math.hypot(f,r);
+  if(len>=.03)transit.stopWalk();
+  if(app.classList.contains('menu-closed')&&transit.guideStep(dt))return;
+  if(fishing?.busy||hoops?.busy||stall?.busy||lift?.busy||taxi?.busy)return; // balık çekerken yerinde dur
+  // Otururken yürümeye başlamak ayağa kaldırır; ışınlanınca oturma biter.
+  const seat=inter?.seat;
+  if(seat){
+    if(len>=.03||Math.hypot(player.x-seat.x,player.z-seat.z)>2.5){const b=inter.stand();if(len>=.03){player.x=b.x;player.z=b.z}}
+    else{player.set(seat.x,seat.y+1.17,seat.z);return}
+  }
+  if(len<.03)return;
+  if(len>1){f/=len;r/=len}
+  const speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?12:5.2;
+  const dx=(-Math.sin(yaw)*f+Math.cos(yaw)*r)*speed*dt;
+  const dz=(-Math.cos(yaw)*f-Math.sin(yaw)*r)*speed*dt;
+  if(world.canWalk(player.x+dx,player.z))player.x+=dx;
+  if(world.canWalk(player.x,player.z+dz))player.z+=dz;
+  player.y=T.MathUtils.lerp(player.y,world.heightAt(player.x,player.z)+EYE,Math.min(1,dt*8));
+  walkingDistance+=Math.hypot(dx,dz);
+}
+function updateCamera(dt){
+  const baseFov=coarse?62:56;
+  const near26=mode==='walk'?1-T.MathUtils.smootherstep(Math.hypot(player.x-231.3,player.z+1028.4),3,19):0;
+  const fov=T.MathUtils.lerp(baseFov,76,near26);
+  if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
+  if(mode==='overview'){
+    const r=orbit.radius;
+    camera.position.set(orbit.target.x+r*Math.sin(orbit.phi)*Math.sin(orbit.theta),r*Math.cos(orbit.phi),orbit.target.z+r*Math.sin(orbit.phi)*Math.cos(orbit.theta));
+    camera.lookAt(orbit.target);
+    world.focus(orbit.target.x,orbit.target.z,T.MathUtils.clamp(orbit.radius*.55,120,560));
+  }else{
+    updatePlayer(dt);
+    if(sailing?.active)sailing.view();
+    else {
+      camera.position.copy(player);
+      lookTarget.set(player.x-Math.sin(yaw)*Math.cos(pitch),player.y+Math.sin(pitch),player.z-Math.cos(yaw)*Math.cos(pitch));
+      camera.lookAt(lookTarget);
+      const reach=player.z< -810?25:36;
+      world.focus(player.x-Math.sin(yaw)*reach,player.z-Math.cos(yaw)*reach,reach*2);
+    }
+  }
+  camera.updateMatrixWorld();
+  const direction=mode==='overview'?orbit.theta:yaw;
+  $('compass-needle').style.transform=`rotate(${-direction*180/Math.PI}deg)`;
+}
+
+const markerElements=()=>[...$('markers').children];
+function updateMarkers(){
+  markerElements().forEach((el,i)=>{
+    const s=STOPS[i];projected.fromArray(s.marker).project(camera);
+    const sx=(projected.x*.5+.5)*innerWidth,sy=(-projected.y*.5+.5)*innerHeight;
+    const dist=camera.position.distanceTo(new T.Vector3().fromArray(s.marker));
+    const within=projected.z<1&&projected.z>-1&&sx>20&&sx<innerWidth-90&&sy>110&&sy<innerHeight-150;
+    const show=within&&(mode==='overview'||(dist<260&&i!==currentStop));
+    el.hidden=!show;if(show)el.style.transform=`translate(${sx}px,${sy}px) translate(-50%,-100%)`;
+  });
+}
+const mapCanvas=$('minimap'),ctx=mapCanvas.getContext('2d');
+// Mini harita: OSM verisinden bir kez çizilen taban + her karede oyuncu ve duraklar
+const MAP={cx:-245,cz:165,k:.25};
+function mapXY(x,z){return [250+(x-MAP.cx)*MAP.k,142+(z-MAP.cz)*MAP.k]}
+let mapBase=null;
+function buildMapBase(){
+  const c=document.createElement('canvas');c.width=500;c.height=284;const g=c.getContext('2d'),o=world.osm;
+  const path=(flat,close)=>{g.beginPath();for(let i=0;i<flat.length;i+=2){const p=mapXY(flat[i],flat[i+1]);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])}if(close)g.closePath()};
+  g.fillStyle='#b5d9ca';g.fillRect(0,0,500,284);
+  path(o.land,true);g.fillStyle='#eef0e4';g.fill();
+  for(const a of o.areas){if(a.k==='green'||a.k==='pitch'){path(a.p,true);g.fillStyle='#cfe0b6';g.fill()}else if(a.k==='paving'){path(a.p,true);g.fillStyle='#f8f5ea';g.fill()}}
+  g.lineCap='round';g.lineJoin='round';
+  for(const r of o.roads){const car=!/footway|path|steps|cycleway|pedestrian|living_street/.test(r.k);path(r.p,false);g.strokeStyle=r.k==='pedestrian'?'#f2dcb4':car?'#ffffff':'#f6f2e6';g.lineWidth=Math.max(1,r.w*MAP.k);g.stroke()}
+  for(const b of o.buildings){path(b.p,true);g.fillStyle=b.t==='pier'?'#e7e1cf':'#cdd3bf';g.fill()}
+  g.setLineDash([2,3]);g.strokeStyle='#5b8f7c';g.lineWidth=1.2;for(const r of o.rails){path(r,false);g.stroke()}g.setLineDash([]);
+  mapBase=c;
+}
+// Karşı kıyı: Alsancak'tan Konak'a Birinci Kordon (kordon_osm.js, yerel u,v -> dünya AX+u, AZ+v).
+function buildSouthBase(){
+  const c=document.createElement('canvas');c.width=500;c.height=284;const g=c.getContext('2d');
+  const line=(pts,close)=>{g.beginPath();pts.forEach(([u,v],i)=>{const p=mapXY(AX+u,AZ+v);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])});if(close)g.closePath()};
+  g.fillStyle='#b5d9ca';g.fillRect(0,0,500,284);
+  line([[260,-60],[-107,-60],[-107,0],...KORDON.coast,[-2900,KORDON.coast.at(-1)[1]],[-2900,900],[260,900]],true);g.fillStyle='#eef0e4';g.fill();
+  for(const a of [...KORDON.grass,...KORDON.squares]){line(a.p||a,true);g.fillStyle='#cfe0b6';g.fill()}
+  for(const p of KORDON.piers){line(p.p,true);g.fillStyle='#cdd3bf';g.fill()}
+  for(const b of KORDON.breakwaters){line(b,false);g.strokeStyle='#cdd3bf';g.lineWidth=2;g.stroke()}
+  g.lineCap='round';line(KORDON.base.map(([u],i)=>[u,KORDON.road[i]]),false);g.strokeStyle='#ffffff';g.lineWidth=3;g.stroke();
+  mapBase=c;
+}
+// Karataş: Tarihi Asansör çevresi (asansor_osm.js, yerel u,v -> dünya AX+u, AZ+v).
+function buildKaratasBase(){
+  const c=document.createElement('canvas');c.width=500;c.height=284;const g=c.getContext('2d'),K=KARATAS;
+  const line=(pts,close)=>{g.beginPath();pts.forEach(([u,v],i)=>{const p=mapXY(AX+u,AZ+v);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])});if(close)g.closePath()};
+  g.fillStyle='#b5d9ca';g.fillRect(0,0,500,284);
+  line(K.region,true);g.fillStyle='#eef0e4';g.fill();
+  g.lineCap='round';g.lineJoin='round';
+  for(const r of K.roads){line(r.p,false);g.strokeStyle=r.n&&/Moreno/.test(r.n)?'#f2dcb4':'#ffffff';g.lineWidth=/footway|path|steps|pedestrian/.test(r.k)?1.5:3;g.stroke()}
+  for(const b of K.buildings){line(b.p,true);g.fillStyle='#cdd3bf';g.fill()}
+  line(K.lift,true);g.fillStyle='#a5533a';g.fill();
+  mapBase=c;
+}
+// Girne - Bostanlı: Karşıyaka tabanının üstüne batı kıyısı (bostanli_osm.js, Karşıyaka ile aynı çerçeve).
+function buildWestBase(){
+  buildMapBase();
+  const g=mapBase.getContext('2d'),B=BOSTANLI;
+  const line=(pts,close)=>{g.beginPath();pts.forEach(([x,z],i)=>{const p=mapXY(x,z);i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])});if(close)g.closePath()};
+  const west=[...B.coast.filter(p=>p[0]<=B.x0),[B.x0,-3000],[-6000,-3000]];
+  line(west,true);g.fillStyle='#eef0e4';g.fill();
+  for(const a of B.areas){line(a.p,true);g.fillStyle=a.k==='square'?'#f8f5ea':'#cfe0b6';g.fill()}
+  g.lineCap='round';g.lineJoin='round';
+  for(const r of B.roads){const car=!/footway|path|steps|cycleway|pedestrian/.test(r.k);line(r.p,false);g.strokeStyle=car?'#ffffff':'#f6f2e6';g.lineWidth=car?2:1;g.stroke()}
+  for(const b of B.buildings){line(b.p,true);g.fillStyle='#cdd3bf';g.fill()}
+}
+function drawMinimap(){
+  const north=mode==='walk'&&player.z< -730;
+  const kar=mode==='walk'?player.x<AX-2785&&player.z>AZ-400:STOPS[currentStop].side==='karatas';
+  const south=!kar&&(mode==='walk'?player.z>AZ-400:STOPS[currentStop].side==='south');
+  const west=!kar&&(mode==='walk'?player.x<-990&&player.z<AZ-400:STOPS[currentStop].side==='bostanli');
+  const center=kar?[-3200,2540,.42]:west?[-1700,330,.21]:south?[AX-1250,AZ+110,.17]:north?[220,-1100,.59]:[-245,165,.25];
+  if(MAP.cz!==center[1]||MAP.cx!==center[0]){[MAP.cx,MAP.cz,MAP.k]=center;mapBase=null}
+  ctx.clearRect(0,0,500,284);
+  if(!mapBase)kar?buildKaratasBase():west?buildWestBase():south?buildSouthBase():buildMapBase();
+  ctx.drawImage(mapBase,0,0);
+  ctx.strokeStyle='#809667';ctx.lineWidth=2;ctx.setLineDash([3,5]);ctx.beginPath();(south||kar||west?[]:north?NEIGHBORHOOD:TOUR).forEach((n,i)=>{const p=mapXY(...n.p);i?ctx.lineTo(...p):ctx.moveTo(...p)});ctx.stroke();ctx.setLineDash([]);
+  STOPS.forEach((stop,i)=>{const p=mapXY(stop.position[0],stop.position[2]);ctx.fillStyle=visited.has(i)?'#6e9158':'#315c49';ctx.beginPath();ctx.arc(...p,10,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fffceb';ctx.font='10px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i+1),p[0],p[1]+.5)});
+  if(mode==='walk'){
+    const p=mapXY(player.x,player.z);ctx.save();ctx.translate(...p);ctx.rotate(-yaw);ctx.fillStyle='#477d63';ctx.globalAlpha=.2;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-13,-24);ctx.quadraticCurveTo(0,-33,13,-24);ctx.closePath();ctx.fill();ctx.globalAlpha=1;ctx.fillStyle='#f6f8dc';ctx.strokeStyle='#295d42';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,5,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();
+  }
+  ctx.fillStyle='#7a8e70';ctx.font='10px Arial';ctx.textAlign='right';ctx.fillText('K ↑',482,17);
+  ctx.fillStyle='rgba(60,80,70,.75)';ctx.font='9px Arial';ctx.fillText('© OpenStreetMap katkıcıları',494,278);
+}
+
+async function toggleSound(notify=true){
+  try{
+    if(!ambience){ambience=createAmbience({shore:(x,z)=>world.shore(x,z)});ambience.setWind(seaRough)}
+    const on=await ambience.toggle();
+    icon('sound-toggle',on?'sound':'mute');$('sound-toggle').setAttribute('aria-pressed',String(on));$('sound-toggle').setAttribute('aria-label',on?'Ortam sesini kapat':'Ortam sesini aç');
+    if(notify)toast(on?'Ortam sesi açık · Dalga, motor ve şehir sesleri':'Ortam sesi kapalı');
+  }catch{toast('Ses başlatılamadı. Tarayıcının ses izinlerini kontrol edebilirsin.')}
+}
+function updateAmbience(now){
+  if(!ambience?.on)return;
+  const e=camera.matrixWorld.elements,x=mode==='walk'?player.x:camera.position.x,z=mode==='walk'?player.z:camera.position.z;
+  ambience.update(x,z,-e[8],-e[10],world.lightPresets[lightIndex].night,now,sailing?.sound);
+}
+
+let firstFrame=true;
+function animate(now){
+  if(document.hidden){lastTime=now;return}
+  updateRock(player.x,player.z,mode==='walk'&&!transit.busy&&transit.far,world.lightPresets[lightIndex].night);
+  updateSong(mode==='walk'&&!transit.busy&&!taxi?.busy?world.karatas.musicLevel(player.x,player.y,player.z):0);
+  if(!transit?.busy)shine?.update(now);
+  updateAmbience(now);
+  if(shop?.busy||shine?.busy||events?.busy){lastTime=now;return}
+  const dt=Math.min((now-lastTime)/1000||.016,transit.busy ? .2 : .04);lastTime=now;elapsed+=dt;
+  if(transit.busy){
+    world.update(elapsed,reducedMotion,camera);
+    transit.updateRide(dt);
+  }else{
+    updateCamera(dt);world.update(elapsed,reducedMotion,camera);
+    inter?.update(dt);fishing?.update(dt);hoops?.update(dt);stall?.update(dt);lift?.update(dt);taxi?.update(dt);events?.update(dt);shop?.update();walletUI?.update();if(characters)characters.update(dt,reducedMotion);
+    transit.update();
+  }
+  if(lens&&mode==='walk')lens(world.scene);
+  else renderer.render(world.scene,camera);
+  if(!transit.busy&&(mode==='overview'||!transit.far)&&now-lastUI>100){
+    updateMarkers();drawMinimap();updateLiveMapLink();gmap?.update();
+    if(mode==='walk'&&!tour){const nearby=closestStop(player.x,player.z);if(nearby.distance<23&&(!visited.has(nearby.index)||nearby.index!==currentStop))visit(nearby.index)}
+    lastUI=now;
+  }else if(!transit.busy&&transit.far&&mode==='walk'&&!tour&&now-lastUI>100){
+    // Alsancak rehber kartı açıkken de yakındaki duraklar keşfedilmiş sayılır.
+    const nearby=closestStop(player.x,player.z);if(nearby.distance<23&&!visited.has(nearby.index))visit(nearby.index);
+    lastUI=now;
+  }
+  if(firstFrame){firstFrame=false;$('loading').classList.add('loaded');setTimeout(()=>$('loading').hidden=true,700)}
+}

@@ -1,0 +1,40 @@
+// Oyunun ortak cüzdanı. Bakiye tarayıcıda saklanır; sayfa yenilense de kalır.
+// Para kazanma: balık satmak, basket düellosu. Harcama: yeme içme, düello kaybı.
+
+const KEY = 'karsiyaka-cuzdan';
+export const START = 500;
+let balance = START;
+try { const v = Number(localStorage.getItem(KEY)); if (localStorage.getItem(KEY) !== null && Number.isFinite(v)) balance = v; } catch { /* gizli sekme */ }
+const subs = new Set();
+// spent: satın alma (wallet.spend) ise true; ceza ve tazminat gibi eksiler false.
+function save(delta, why, spent = false) {
+  try { localStorage.setItem(KEY, String(balance)); } catch { /* yoksay */ }
+  for (const f of subs) f(balance, delta, why, spent);
+}
+
+export const wallet = {
+  get balance() { return balance; },
+  can(n) { return balance >= n; },
+  add(n, why = '') { balance += n; save(n, why); return balance; },
+  // Yetmiyorsa hiçbir şey almaz ve false döner.
+  spend(n, why = '') { if (balance < n) return false; balance -= n; save(-n, why, true); return true; },
+  on(f) { subs.add(f); f(balance, 0, ''); return () => subs.delete(f); },
+  reset() { balance = START; save(0, 'sıfırlandı'); }
+};
+
+export const tl = n => `${n.toLocaleString('tr-TR')} ₺`;
+
+// Sağ altta cüzdan; değişince +/− miktarı kısa süre uçar.
+export function createWalletUI(isActive) {
+  const box = document.createElement('div'); box.className = 'wallet'; document.body.appendChild(box);
+  const k = document.createElement('span'); k.className = 'wallet-k'; k.textContent = 'Cüzdan'; box.appendChild(k);
+  const v = document.createElement('strong'); box.appendChild(v);
+  wallet.on((b, d) => {
+    v.textContent = tl(b);
+    if (!d) return;
+    const f = document.createElement('i'); f.className = 'wallet-fly ' + (d > 0 ? 'plus' : 'minus');
+    f.textContent = (d > 0 ? '+' : '−') + tl(Math.abs(d)); box.appendChild(f);
+    setTimeout(() => f.remove(), 1600);
+  });
+  return { update() { box.hidden = !isActive(); } };
+}

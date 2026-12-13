@@ -1,0 +1,45 @@
+KARAKTER MODELİ EKLEME
+
+Bu klasöre "kadin.glb" adlı bir dosya koyduğunda, karakter simülatörde kendiliğinden
+belirir: biri çarşı girişinde, biri Kemal Paşa Caddesi'nin ortasında, biri sahilde olmak
+üzere 3 kopya yürür, ara sıra durur ve geri döner. Dosya yoksa simülatör normal çalışır.
+
+------------------------------------------------------------------
+EN KOLAY YOL: Meshy (tek araçta model + iskelet + yürüme)
+------------------------------------------------------------------
+1. Sokak kıyafetli bir referans görsel hazırla.
+   model1.png'deki kişi iç çamaşırlı; 3D araçlar görseldeki kıyafeti aynen kopyalar.
+   Önce bir görsel üretme/düzenleme aracında aynı kadını sokak kıyafetiyle
+   (ör. "aynı kadın, düz zeminde, tam boy, önden, kollar hafif açık, kot pantolon,
+   beyaz tişört, spor ayakkabı, sade gri arka plan") tek bir tam boy önden görsel olarak üret.
+   İpucu: Karakter sayfasının tamamını değil, tek bir tam boy önden görseli kullan.
+   Kollar gövdeden biraz ayrık olursa iskelet daha düzgün çıkar.
+
+2. meshy.ai > "Image to 3D" > görseli yükle > modeli oluştur.
+
+3. Model hazır olunca "Animate" (Rig) > insan (humanoid) seç > animasyon olarak
+   "Walking" (yürüme) seç.
+
+4. Dışa aktar (Download) > biçim: GLB.
+   Dosyanın adını kadin.glb yap ve bu klasöre koy.
+
+------------------------------------------------------------------
+ALTERNATİF: Tripo / başka araç + Mixamo + Blender
+------------------------------------------------------------------
+1. Tripo3D (veya benzeri) ile görselden 3D model üret, FBX veya OBJ indir.
+2. mixamo.com > Upload Character > iskeleti otomatik oluştur.
+3. "Walking" animasyonunu seç, "In Place" kutusunu işaretle,
+   FBX olarak indir (With Skin).
+4. Blender > File > Import > FBX > ardından File > Export > glTF 2.0 (.glb).
+5. kadin.glb adıyla bu klasöre koy.
+
+------------------------------------------------------------------
+NOTLAR
+------------------------------------------------------------------
+- Boy otomatik 1,68 m'ye ayarlanır; modelin ölçeği önemli değil.
+- Animasyon adında "walk" geçen klip tercih edilir, yoksa ilk klip oynatılır.
+  Animasyonsuz model de çalışır (yürürken hafifçe sallanır).
+- Dosya boyutu 5-15 MB'ı geçmesin, yoksa açılış yavaşlar.
+- Ayarlar karakter.js dosyasındaki KARAKTERLER listesindedir: boy, hız ve
+  karakterin dolaşacağı yerler. Başka modeller de aynı şekilde eklenebilir.
+- Değişiklikten sonra tarayıcıda sayfayı Ctrl+F5 ile yenile.

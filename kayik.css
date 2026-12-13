@@ -1,0 +1,23 @@
+#boat-hint{position:fixed;z-index:28;bottom:22%;left:50%;transform:translateX(-50%);max-width:94vw;padding:12px 18px;border:1px solid #c9b27a;border-radius:22px;background:#103740ed;color:#ffe4a1;font:700 15px system-ui;box-shadow:0 4px 20px #06232c36;cursor:pointer}
+#boat-shop{margin:auto;width:min(390px,94vw);border:1px solid #b6ac8a;border-radius:20px;background:#12353d;color:#fff3d7;padding:26px;box-shadow:0 18px 90px #09232966;font:15px system-ui}
+#boat-shop::backdrop{background:#071d267a}
+#boat-shop small{font-weight:700;letter-spacing:.14em;color:#efca87}
+#boat-shop h2{font:600 32px Georgia;margin:10px 0 4px;overflow-wrap:anywhere}
+#boat-shop p{margin:0 0 22px;color:#c1dbd5}
+#boat-shop input{display:block;width:100%;border-radius:9px;border:1px solid #91a9aa;padding:10px;color:#153742;background:#f9f5e8;margin:7px 0 18px;font:inherit}
+#boat-shop div,#boat-shop footer{display:flex;justify-content:space-between;gap:10px;margin:9px 0}
+#boat-shop output{display:block;border-top:1px solid #ffffff30;margin-top:14px;padding:14px 0;color:#ffd589}
+#boat-shop button{background:#25505a;color:white;font:700 15px system-ui;padding:12px 16px;border:0;border-radius:12px;cursor:pointer}
+#boat-shop button:last-child{background:#ffd285;color:#112f36}
+#boat-shop button:disabled{opacity:.45;cursor:default}
+
+#boat-shop .boat-board{width:100%;background:#ffd285;color:#12353d}
+#boat-shop .boat-board:not([hidden])~footer button:last-child{background:#25505a;color:white}
+#boat-helm{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:24;text-align:center;border:1px solid #ffffff26;border-radius:17px;padding:12px 18px;background:#0e3339eb;color:#fff6d8;font:14px system-ui;white-space:nowrap}
+#boat-helm span{display:block;font-size:12px;margin:4px 0 8px;color:#d1e4e1}
+#boat-helm button{cursor:pointer;padding:8px 11px;border:0;border-radius:9px;background:#ffda8a;color:#103942;font:700 13px system-ui}
+#boat-helm button+button{margin-left:8px;background:#296167;color:#fff}
+@media(max-width:650px){#boat-helm{top:64px;padding:7px 10px;font-size:12px}#boat-helm span{display:none}#boat-helm div{margin-top:6px}}
+
+.sailing .fish-alarm{top:145px}
+.sailing .fish-prompt{bottom:90px}
