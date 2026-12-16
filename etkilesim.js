@@ -1,18 +1,28 @@
 import * as T from './vendor/three.module.min.js';
 import { wallet, tl } from './cuzdan.js';
 import { sfx } from './ses.js';
+import { fame, titleOf } from './olaylar.js';
+import { discountedPrice, fameDiscount } from './profil.js';
 
 // Satıcılarla konuşma, satın alma, yeme-içme ve oturma.
 // Boşluk: konuş / otur / kalk.  1-5: menüden al.  Y: iç / ye.  Esc: menüyü kapat.
 
-const BITES = { bira: 5, sise: 5, limonata: 4, soda: 3, cerez: 4, durum: 5, kelle: 5, kokorec: 5, tursu: 3, ayran: 3, midye: 5, boyoz: 3, gevrek: 4, yumurta: 2, cay: 3 };
-const DRINKS = new Set(['bira', 'sise', 'limonata', 'soda', 'tursu', 'ayran', 'cay']);
+const BITES = { bira: 5, sise: 5, limonata: 4, soda: 3, cerez: 4, durum: 5, kelle: 5, kokorec: 5, tursu: 3, ayran: 3, midye: 5, boyoz: 3, gevrek: 4, yumurta: 2, cay: 3, balik: 4, kahve: 3 };
+const DRINKS = new Set(['bira', 'sise', 'limonata', 'soda', 'tursu', 'ayran', 'cay', 'kahve']);
+const FORTUNES = [
+  'Fincanda bir vapur göründü: bugün körfezde şansın açık, büyük balıklar oltaya koşacak!',
+  'Saat Kulesi’nin gölgesinde kısmet var: sahilde midye tezgâhı bugün çok bereketli geçecek.',
+  'Kaf Sin Kaf arması çıkmış! Alaybey basket sahasında bileğin bugün şaşmaz.',
+  'Üç vakte kadar Kordon’da güzel bir karşılaşma ve +15 Ün seni bekliyor.',
+  'Fincanın kenarında yeşil bir yol açılmış: Karşıyaka Çarşısı’nda esnaf bugün seni el üstünde tutacak.',
+  'Fincanda bir martı süzülüyor: deniz havası bugün her zamankinden daha ferah.'
+];
 const DONE = {
   bira: 'Şerefe! Bira bitti.', sise: 'Şerefe! Şişe boşaldı.', limonata: 'Limonata ferahlattı.', soda: 'Soda bitti, mide rahatladı.',
   cerez: 'Çerez tabağı bitti.', durum: 'Afiyet olsun! Dürüm bitti.', kelle: 'Kelle söğüş bitti, kimyonu da yerinde.',
   kokorec: 'Kokoreç bitti, kekiği tam.', tursu: 'Acılı turşu suyu… gözler yaşardı ama değdi.', ayran: 'Ayran bitti.',
   midye: 'Midyeler bitti, limon da sıkıldı.', boyoz: 'Boyoz bitti, tam İzmir kahvaltısı.', gevrek: 'Gevrek bitti.',
-  yumurta: 'Yumurta bitti.', cay: 'Çay bitti. Bir tane daha?'
+  yumurta: 'Yumurta bitti.', cay: 'Çay bitti. Bir tane daha?', balik: 'Ev yapımı ızgara balık harikaydı! (+25 Ün)'
 };
 
 // Gerçek boyutlu küçük modeller (metre).
@@ -35,12 +45,12 @@ function makeItem(id) {
       add(cyl(.012, .012, .03), m(0x4a2a10, { roughness: .15 }), 0, .215);
       add(cyl(.033, .033, .05), m(0xe6c25a), 0, .08);
       break;
-    case 'limonata': case 'soda': case 'cay': case 'ayran': case 'tursu': {
-      const spec = { limonata: [.04, .035, .14, 0xf1e27a], soda: [.028, .028, .13, 0x9fd3a8], cay: [.022, .018, .07, 0x9b2d14], ayran: [.036, .03, .1, 0xf8f6ef], tursu: [.04, .032, .12, 0xc4352a] }[id];
+    case 'limonata': case 'soda': case 'cay': case 'ayran': case 'tursu': case 'kahve': {
+      const spec = { limonata: [.04, .035, .14, 0xf1e27a], soda: [.028, .028, .13, 0x9fd3a8], cay: [.022, .018, .07, 0x9b2d14], ayran: [.036, .03, .1, 0xf8f6ef], tursu: [.04, .032, .12, 0xc4352a], kahve: [.028, .022, .055, 0x2b1810] }[id];
       const [r1, r2, h, col] = spec;
-      add(cyl(r1, r2, h), id === 'ayran' || id === 'tursu' ? m(0xf4f2ee, { roughness: .6 }) : glass, 0, h / 2);
-      add(cyl(r1 * .92, r2 * .92, h * .82), m(col, { transparent: id !== 'ayran', opacity: .88, roughness: .2 }), 0, h * .43);
-      if (id === 'cay') add(cyl(.045, .04, .008), m(0xf2f0ea), 0, .002);
+      add(cyl(r1, r2, h), id === 'ayran' || id === 'tursu' || id === 'kahve' ? m(0xf4f2ee, { roughness: .6 }) : glass, 0, h / 2);
+      add(cyl(r1 * .92, r2 * .92, h * .82), m(col, { transparent: id !== 'ayran' && id !== 'kahve', opacity: .88, roughness: .2 }), 0, h * .43);
+      if (id === 'cay' || id === 'kahve') add(cyl(.045, .04, .008), m(0xf2f0ea), 0, .002);
       if (id === 'tursu') add(cyl(.004, .004, .16, 6), m(0xf1f1f1), .015, .1, 0, 0, .2);
       if (id === 'limonata') add(new T.CylinderGeometry(.03, .03, .004, 12), m(0xf5d443), .01, .15, 0, .3);
       break;
@@ -93,6 +103,18 @@ function makeItem(id) {
       add(cyl(.03, .02, .02), m(0xd8d4cc), 0, .01);
       break;
     }
+    case 'pasta': { // trileçe dilimi
+      add(new T.BoxGeometry(.08, .04, .08), m(0xf3e6c8, { roughness: .6 }), 0, .02);
+      add(new T.BoxGeometry(.08, .008, .08), m(0xb8742a, { roughness: .3 }), 0, .044);
+      add(cyl(.07, .07, .006, 20), m(0xf5f1e8, { roughness: .4 }), 0, .003);
+      break;
+    }
+    case 'balik': {
+      add(cyl(.12, .09, .024, 20), m(0xf5f1e8, { roughness: .4 }), 0, .012);
+      add(new T.SphereGeometry(.055, 10, 8), m(0xc47e3c, { roughness: .55 }), 0, .034).scale.set(1.5, .45, .75);
+      add(new T.SphereGeometry(.014, 6, 4), m(0xf1d84a), .06, .035, .03);
+      break;
+    }
     default:
       add(new T.BoxGeometry(.06, .06, .06), m(0xcccccc), 0, .03);
   }
@@ -108,15 +130,20 @@ function el(tag, cls, parent, text) {
   return e;
 }
 
-export function createInteraction({ scene, camera, spots, seats, toast, isActive, getPlayer, onSit }) {
+export function createInteraction({ scene, camera, spots, seats, toast, isActive, getPlayer, onSit, profile = null, getPeriod = () => 'gunduz', onFurnBuy = () => {} }) {
   const root = el('div', 'npc-ui', document.body);
   const prompt = el('div', 'npc-prompt', root);
   const menu = el('div', 'npc-menu', root); menu.hidden = true;
   const hand = el('div', 'npc-hand', root); hand.hidden = true;
-  let near = null, nearSeat = null, open = null, seat = null, standAt = null, spent = 0, bubbleTimer = 0;
+  let near = null, nearSeat = null, open = null, seat = null, standAt = null, spent = 0, bubbleTimer = 0, talkIndex = 0;
   const inventory = [];
   let held = null, heldMesh = null, biting = 0, placed = false;
   const offset = new T.Vector3(), quat = new T.Quaternion();
+  const priceOf = item => {
+    let p = discountedPrice(item.price, fame.value);
+    if (getPeriod() === 'sabah' && (item.id === 'boyoz' || item.id === 'gevrek')) p = Math.max(5, Math.round((p * .7) / 5) * 5);
+    return p;
+  };
 
   function renderHand() {
     hand.hidden = !inventory.length;
@@ -136,17 +163,40 @@ export function createInteraction({ scene, camera, spots, seats, toast, isActive
     renderHand();
   }
   function buy(item) {
+    const cost = priceOf(item);
+    if (item.furnId) {
+      if (!wallet.spend(cost, item.name)) {
+        say('Kusura bakma, veresiye yok.');
+        toast(`Paran yetmiyor: ${item.name} ${tl(cost)}.`);
+        sfx.lose(.5); return;
+      }
+      sfx.coin(.45); spent += cost; onFurnBuy(item.furnId);
+      say(item.line || 'Evine çok yakışacak, deposuna koydum!');
+      toast(`${item.name} evinin deposuna eklendi.`);
+      updateMenuFooter(); return;
+    }
+    if (item.bag) { // dükkân alışverişi: ele değil çantaya
+      if (!wallet.spend(cost, item.name)) {
+        say(['Kusura bakma, bu fiyatın altına inemem.', 'Paran yetmiyor galiba, sonra yine gel.'][spent % 2]);
+        toast(`Paran yetmiyor: ${item.name} ${tl(cost)}, cüzdanında ${tl(wallet.balance)}.`);
+        sfx.lose(.5); return;
+      }
+      sfx.coin(.45); spent += cost; profile?.addBagItem({ id: item.id, name: item.name, price: item.price });
+      say(item.line || ['Güle güle kullan!', 'Hayırlı olsun, yine bekleriz.', 'Poşete koydum, buyur.'][spent % 3]);
+      toast(`${item.name} çantaya kondu.`);
+      updateMenuFooter(); return;
+    }
     if (inventory.length >= 3) { toast('Ellerin dolu. Önce birini bitir (Y).'); return; }
-    if (!wallet.spend(item.price, item.name)) {
+    if (!wallet.spend(cost, item.name)) {
       say(['Kusura bakma, veresiye yok.', 'Paran yetmiyor gibi abi.', 'Önce bir para bulalım, sonra gel.'][spent % 3]);
-      toast(`Paran yetmiyor: ${item.name} ${tl(item.price)}, cüzdanında ${tl(wallet.balance)}.`);
+      toast(`Paran yetmiyor: ${item.name} ${tl(cost)}, cüzdanında ${tl(wallet.balance)}.`);
       sfx.lose(.5);
       return;
     }
     sfx.coin(.45);
     const bites = item.bites || BITES[item.id] || 3;
     inventory.push({ id: item.id, name: item.name, left: bites, total: bites });
-    spent += item.price;
+    spent += cost;
     if (inventory.length === 1) setHeld(); else renderHand();
     const line = item.line || ['Buyur, afiyet olsun!', 'Al bakalım, ellerine sağlık.', 'Buyrun, yine bekleriz!'][spent % 3];
     say(line);
@@ -158,7 +208,9 @@ export function createInteraction({ scene, camera, spots, seats, toast, isActive
   }
   function updateMenuFooter() {
     const f = menu.querySelector('.npc-foot');
-    if (f) f.textContent = `Cüzdan: ${tl(wallet.balance)}` + (spent ? `  ·  bugün harcanan ${tl(spent)}` : '  ·  rakam tuşu ya da tıkla');
+    const bagLen = profile?.bag?.length || 0;
+    const disc = fameDiscount(fame.value);
+    if (f) f.textContent = `Cüzdan: ${tl(wallet.balance)}` + (disc ? `  ·  %${Math.round(disc * 100)} ün indirimi` : '') + (spent ? `  ·  harcanan ${tl(spent)}` : '  ·  rakam tuşu ya da tıkla') + (bagLen ? `  ·  çantada ${bagLen} çeşit` : '');
     menu.querySelectorAll('.npc-items button').forEach(b => b.classList.toggle('pahali', !wallet.can(+b.dataset.price)));
   }
   // Bakiye nereden değişirse değişsin açık menü güncel kalsın.
@@ -169,21 +221,32 @@ export function createInteraction({ scene, camera, spots, seats, toast, isActive
     const head = el('div', 'npc-head', menu);
     el('small', null, head, spot.who);
     el('strong', null, head, spot.title);
-    el('p', 'npc-say', menu, '“' + spot.greet + '”');
+    const greetPrefix = fame.value >= 100 ? `Hoş geldin ${titleOf(fame.value)}! ` : '';
+    const morningNote = getPeriod() === 'sabah' && spot.items.some(i => i.id === 'boyoz' || i.id === 'gevrek') ? ' (Sabah taze %30 indirim!)' : '';
+    el('p', 'npc-say', menu, '“' + greetPrefix + spot.greet + morningNote + '”');
     const list = el('div', 'npc-items', menu);
     spot.items.forEach((item, i) => {
+      const cost = priceOf(item);
       const b = el('button', null, list);
-      b.dataset.price = item.price;
+      b.dataset.price = cost;
       el('span', 'npc-key', b, String(i + 1));
       el('span', 'npc-name', b, item.name);
-      el('span', 'npc-price', b, item.price + ' ₺');
+      el('span', 'npc-price', b, cost + ' ₺');
       b.addEventListener('click', e => { e.stopPropagation(); buy(item); });
     });
+    if (spot.talk?.length) {
+      const talk = el('button', 'npc-close npc-talk', menu, 'Sohbet et · 0');
+      talk.addEventListener('click', e => { e.stopPropagation(); chat(); });
+    }
     el('p', 'npc-foot', menu);
     const close = el('button', 'npc-close', menu, 'Kapat · Boşluk');
     close.addEventListener('click', e => { e.stopPropagation(); closeMenu(); });
     updateMenuFooter();
     menu.hidden = false;
+  }
+  function chat() {
+    if (!open?.talk?.length) return;
+    say(open.talk[talkIndex++ % open.talk.length]);
   }
   function closeMenu() {
     if (open?.npc) open.npc.yaw = open.npc.baseYaw;
@@ -209,7 +272,14 @@ export function createInteraction({ scene, camera, spots, seats, toast, isActive
   function finishBite() {
     held.left--;
     if (held.left <= 0) {
-      toast(DONE[held.id] || 'Afiyet olsun!');
+      if (held.id === 'kahve') {
+        const fal = FORTUNES[Math.floor(Math.random() * FORTUNES.length)];
+        fame.add(15, 'Kahve falı');
+        toast(`☕ Kahve Falın: ${fal} (+15 Ün)`);
+      } else {
+        toast(DONE[held.id] || 'Afiyet olsun!');
+      }
+      profile?.recordEat(held.id);
       inventory.shift();
       setHeld();
     } else renderHand();
@@ -223,6 +293,7 @@ export function createInteraction({ scene, camera, spots, seats, toast, isActive
       if (near) { openMenu(near); e.preventDefault(); return; }
       if (nearSeat) { sit(nearSeat); e.preventDefault(); return; }
     }
+    if (open && /^(Digit|Numpad)0$/.test(e.code)) { chat(); e.preventDefault(); }
     if (open && /^(Digit|Numpad)[1-9]$/.test(e.code)) {
       const item = open.items[Number(e.code.slice(-1)) - 1];
       if (item) { buy(item); e.preventDefault(); }
@@ -301,6 +372,23 @@ export function createInteraction({ scene, camera, spots, seats, toast, isActive
     update,
     get seat() { return seat; },
     stand,
-    get spent() { return spent; }
+    // Eldekileri bırak (tanıtım videosu sonrası temizlik).
+    drop() { closeMenu(); inventory.length = 0; biting = 0; setHeld(); },
+    get spent() { return spent; },
+    get bag() { return (profile?.bag || []).map(i => i.name); },
+    hasFood(id) { return inventory.some(i => i.id === id); },
+    takeFood(id) {
+      const idx = inventory.findIndex(i => i.id === id);
+      if (idx < 0) return false;
+      inventory.splice(idx, 1);
+      setHeld();
+      return true;
+    },
+    giveFood(id, name, bites = 4) {
+      if (inventory.length >= 3) { toast('Ellerin dolu. Önce birini bitir (Y).'); return false; }
+      inventory.push({ id, name, left: bites, total: bites });
+      if (inventory.length === 1) setHeld(); else renderHand();
+      return true;
+    }
   };
 }

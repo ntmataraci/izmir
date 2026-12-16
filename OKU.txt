@@ -1,4 +1,4 @@
-KARŞIYAKA 3D TUR — ÇALIŞTIRMA
+﻿KARŞIYAKA 3D TUR — ÇALIŞTIRMA
 
 1. ZIP dosyasının tamamını bir klasöre çıkartın.
 2. Bilgisayarınızda Python yüklü olmalıdır.
@@ -289,3 +289,101 @@ Gündüz martılar öter, ara sıra uzaktan vapur düdüğü duyulur. İçeri gi
 trafik uğultusu ve geçen arabalar artar. Gece martılar susar, cırcır böcekleri başlar.
 Hava panelindeki "Rüzgârlı" seçeneği (ya da ?hava=ruzgarli) denizi dalgalandırır, dalga tepelerinde
 beyaz köpük çıkar; dalga ve rüzgâr sesi de güçlenir. Yağmurlu havada deniz orta, açık havada sakin.
+
+AYAKKABI RESİMLERİ
+Boyacı oyunu models/assets/ayakkabi/ içindeki fotoğrafları kullanır. Fotoğraf yoksa (klasör boş ya da
+silinmişse) oyun kendi çizdiği ayakkabıları gösterir: siyah kundura, taba Chelsea bot, kırmızı stiletto,
+beyaz spor ayakkabı. Yani lisanslı fotoğraf olmadan da oyun çalışır.
+
+OLAY TEST DÜĞMESİ
+Menü açıkken sağdaki araç sütununda ⚡ düğmesi var. Tıklayınca tüm şehir olayları (ve midye mafyası)
+listelenir; birine tıklayınca yer ve şans beklemeden hemen başlar. Ödül/ceza gerçek uygulanır.
+
+TANITIM VİDEOSU
+Menü açıkken 🎬 düğmesi (ya da ?tanitim=1) yaklaşık 1 dakikalık otomatik bir tanıtım oynatır: kuş bakışı açılış,
+sahil, barınaktan kayıkla açılma, kayıkta balık tutma, rüzgârlı Bostanlı, Kemal Paşa Caddesi, tandırdan
+söğüş alma, sahilde midye dolma tezgâhı, olay kesitleri (kavga, kapkaç, simitçi, midye mafyası), Pasaport'ta
+gün batımı, gece Asansör ve gece kapanış. Ortam sesi kendiliğinden açılır. "Videoyu kaydet" işaretliyse tarayıcı
+paylaşım penceresi açar: Bu sekmeyi seç ve sekme sesini paylaş; bitince video (Chrome/Edge'de MP4, yoksa WebM)
+indirilir. Esc tanıtımı durdurur. Tanıtımdaki alışverişler bitince cüzdan eski haline döner.
+
+
+REELS (DİKEY 9:16) TANITIM
+🎬 penceresinde 'Dikey · Instagram Reels 9:16' seçilip kayıt açılırsa sekme görüntüsü 1080x1920 bir tuvale yeniden kurulur:
+- 3B sahnelerde sahnenin önemli kısmına odaklanan dikey kesit alınır (sahne başına fx ayarı, tanitim.js SHOTS).
+- Mini oyunlarda oyun penceresi tam genişlikte ortada, arkada bulanık sahne.
+- Yazılar büyük punto ile üst kısma çizilir; alt %25 Instagram'ın açıklama/düğme alanı için boş bırakılır.
+- Dosya adı karsiyaka-tanitim-reels.mp4 (ya da .webm). Daha net görüntü için kayıttan önce tarayıcıyı tam ekran (F11) yapın.
+
+
+GİRİLEBİLİR DÜKKÂNLAR VE SATICILAR
+Çarşıda 5 dükkânın içine girilebilir: Erler Altın (kuyumcu), Tuğba Kuruyemiş, Evim Pastanesi, Ferah Eczanesi, Kasaba Jeans.
+Her birinde tezgâh arkasında bir satıcı var. Yanına gidip Boşluk: menü açılır. 1-5: satın al, 0: sohbet et.
+- Yiyecek/içecek ele alınır (Y ile yenir). Altın, ilaç, forma gibi ürünler çantaya girer.
+- Yeni dükkân eklemek: dukkan-ici.js içindeki PICKS listesine tabela adını (carsi.js'teki yazımla) ve türünü yazın.
+  Türler: kuyumcu, kuruyemis, firin, eczane, giyim (ic-dukkanlar.js'te kitabevi, kafe, ayakkabi, doner, cicekci döşemesi de hazır;
+  bunlar için dukkan-ici.js'e menü, satıcı yeri ve kıyafet eklemek gerekir).
+Dosyalar: dukkan-ici.js, ic-dukkanlar.js, ic-insa.js, ic-dokular.js (dokular kodla üretilir, dış resim yok).
+
+GÖRSEL YENİLEME: BLENDER MODÜLLERİ, PBR YÜZEYLER, GÖKYÜZÜ IŞIĞI
+- Balkonlar (ferforje / cam / beton parapet), klima dış üniteleri, çizgili tenteler ve
+  çatı çanak antenleri Blender'da üretilir: tools\blender_moduller.py
+  Yeniden üretmek için (Blender 5.3 kurulu):
+    & "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --factory-startup --python tools\blender_moduller.py
+  Çıktı: models\moduller\*.glb  (yakın ayrıntılı + "-uzak" basit sürümler)
+- cephe-dekor.js modülleri OSM binalarına dağıtır; 110 m'lik hücreler, iki ayrıntı düzeyi
+  (yakında Blender modeli, uzakta kutu) ve uzak hücreleri gizleme ile çalışır.
+  Mesafeler dosyanın başındaki LOD tablosunda.
+- gorsel.js: cephe, zemin, taş, asfalt, kiremit dokularından normal ve pürüzlülük haritası
+  türetir (camlar parlak, derzler mat). Gökyüzü shader'ından PMREM ortam ışığı üretir;
+  ışık ayarı ya da hava değişince kendiliğinden tazelenir.
+- Test kancaları: __tourDebug.visuals() (kare başına üçgen/çağrı), __cepheDekor.stats,
+  __cepheDekor.setEnabled(false) (modülleri kapatıp karşılaştırmak için).
+
+KOŞU, BİSİKLET VE SCOOTER
+- Karakter artık hep koşar (9 m/sn). Shift basılıyken yavaş yürür (4,6 m/sn).
+- bisiklet.js: 17 durağın yanında yeşil "KİRALIK" tabelalı istasyon; her birinde 2 bisiklet,
+  2 scooter. Aracın yanına gel, C (ya da sol alttaki düğme) ile bin: 10 ₺ cüzdandan düşer.
+  Bisiklet 13 m/sn, scooter 15,5 m/sn; Shift ile %25 hızlanır. Tekrar C ile in; araç
+  bıraktığın yerde kalır. Taksi/vapur/durağa ışınlanınca araç son konumda bırakılır.
+- İstasyon listesi bisiklet.js başındaki STATION_STOPS; ücret FEE sabiti.
+
+OYUNCU KARAKTERİ (3. ŞAHIS) VE ÇARPIŞMA
+- oyuncu-karakter.js: ilk yürüyüşte 3 erkek / 3 kız arasından seçim (models/yayalar GLB'leri).
+  Seçim tarayıcıda saklanır; soldaki "Karakter" düğmesiyle değişir. F1 ya da P: FPS / 3. şahıs.
+  Koşu animasyonu yürüyüş klibinden türetilir (bacak/kol salınımı büyütülür, gövde öne eğilir).
+  3. şahıs kamera duvar, bina ve araçların içine girmez; koltukta, oltada, basket ve boyacıda
+  kendiliğinden 1. şahısa döner.
+- carpisma.js: yayalar (daire) ve araçlar (park dahil, dikdörtgen) ile çarpışma. Çarpınca
+  geri sekme, kamera sarsıntısı, gümleme sesi, toz bulutu ve yıldızlar; araçta korna ve kırmızı
+  kenar parlaması. Çarpılan yaya durup sana döner ve bir şey söyler. Yayalar önlerindeki
+  oyuncuyu görünce bekler; araçlar önlerindeki oyuncu için fren yapar.
+- Shift ile yavaş yürüme hızı 2,6 m/sn (yürüyüş animasyonu ayak kaydırmasın diye).
+
+BALON ATIŞI (balon.js)
+- Karşıyaka İskelesi'nin solunda (doğusunda), deniz kenarında kırmızı-krem çizgili tezgâh ve denizde iki direk arasına bağlı 10 renkli balon var.
+- Tezgâhın önünde N tuşu ya da soldaki 'Balon atışı' düğmesi: 50 ₺ ödenir, oyuncu tezgâha geçer ve denize bakar.
+- Ekranda hedef imleci fareyi izler, nefes alır gibi hafifçe salınır. Tıkla ya da Boşluk: ateş. 12 saçma.
+- Vurulan balon PAT! diye patlar (renkli parçalar ve ses); ıskalanan saçma denize sıçrar.
+- 8 ve üzeri balon 60 ₺, 10 balonun hepsi 150 ₺ ödül. Esc ile oyun bırakılır. Balonlar tur bitince yeniden şişer.
+
+RADAR (radar.js)
+- Sol altta GTA tarzı yuvarlak harita: oyuncu ortada, harita baktığın yöne döner, K kuzeyi gösterir. Duraklar numaralı, balon tezgâhı 🎈 ile görünür; altında bulunduğun sokağın adı yazar. Radara tıklamak yakın/orta/uzak arasında geçer. Dokunmatik ekranda sol üstte durur.
+
+EVİM: 1705 SK. NO. 26 (ev.js)
+- Apartman artık içine girilebilir: bahçe kapısı ve basamaklardan cam giriş kapısına (yaklaşınca açılır), posta kutulu holden arkadaki merdivene. Asansör yok; her kat iki kol merdiven ve ara sahanlık.
+- En üst kat (4. kat), sağdaki daire (10) oyuncunun evi: hol, salon (önde kapalı balkonlu cumba), mutfak, tuvalet/banyo, yatak odası ve büyük yatak odası. Pencereler gerçek cam.
+- I tuşu ya da soldaki 🏠 Eve git düğmesi doğrudan evin holüne ışınlar. Evdeyken üstte bulunduğun oda yazar.
+
+EV EŞYALARI (esyalar.js)
+- Soldaki 🛋 Katalog: Salon, Yatak odası, Mutfak, Banyo ve Dekor bölümlerinde 25 eşya (kanepe, TV ünitesi, kilim, yemek masası, çift kişilik yatak, gardırop, buzdolabı, ocak, eviyeli tezgâh, klozet, duş kabini, çamaşır makinesi, akvaryum, Karşıyaka bayrağı...).
+- Evdeyken satın alınan eşya önünde yeşil (sığıyor) ya da kırmızı (sığmıyor) görünür: R / fare tekerleği döndürür, Enter yerleştirir, Esc depoya koyar.
+- Evimdekiler sekmesi: taşı, depoya kaldır ya da fiyatın %60'ına geri sat. Depo: evden uzakta alınanlar ve kaldırılanlar.
+- Eşyalar tarayıcıda saklanır ve katıdır (içinden geçilmez; halı hariç).
+
+EKRAN YAZILARINI GİZLE (Z / F2)
+- Z ya da F2 bütün ekran yazılarını ve düğmeleri gizler; harita (radar) ve açık pencereler kalır. Radarın kenarındaki 👁 düğmesi de aynı işi yapar (dokunmatik ekran için).
+
+1705 SOKAK'TA SOKAK MAÇI (cocuklar.js)
+- No. 26'nın önünde dört çocuk 2'ye 2 top oynar: yeşil (Karşıyaka) ve kırmızı formalılar, iki küçük kale. Pas verir, şut çeker, gol olunca sevinirler; yakındaysan skor yazar.
+- Topa koşarak vurabilirsin. Top ayağına gelince çocuklar 'Abi topu atar mısın?' diye seslenir.

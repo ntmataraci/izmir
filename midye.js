@@ -138,7 +138,7 @@ function el(tag, cls, parent, text) {
 }
 
 // ---------------------------------------------------------------- oyuncunun tezgâhı
-export function createMusselStall({ onMafia, scene, world, getPlayer, getYaw, setPose, toast, isActive }) {
+export function createMusselStall({ onMafia, scene, world, getPlayer, getYaw, setPose, toast, isActive, getPeriod = () => 'gunduz' }) {
   const pool = world.mussel?.pool || [];
   const carts = (world.mussel?.spots || []).map(s => s.cart);
   const ui = el('div', 'ms-ui', document.body);
@@ -227,7 +227,9 @@ export function createMusselStall({ onMafia, scene, world, getPlayer, getYaw, se
     if (!wallet.spend(qty * BUY, 'midye toptan')) { toast('Paran yetmiyor.'); return; }
     sfx.lose(.35);
     setup.hidden = true; qIn.blur();
-    day = { bought: qty, stock: qty, sold: 0, broken: 0, revenue: 0, total: randInt(CUSTOMERS[0], CUSTOMERS[1]), came: 0, done: 0, left: 0 };
+    const rush = getPeriod() === 'aksamustu';
+    day = { bought: qty, stock: qty, sold: 0, broken: 0, revenue: 0, total: Math.round(randInt(CUSTOMERS[0], CUSTOMERS[1]) * (rush ? 1.3 : 1)), came: 0, done: 0, left: 0 };
+    if (rush) toast('Akşamüstü sahil kalabalık, müşteri akışı +%30 bereketli!');
     stand = buildCart();
     stand.group.position.set(stall.stand[0], world.heightAt(stall.stand[0], stall.stand[1]), stall.stand[1]);
     stand.group.rotation.y = Math.atan2(stall.f[0], stall.f[1]);
@@ -274,7 +276,7 @@ export function createMusselStall({ onMafia, scene, world, getPlayer, getYaw, se
     newMussel();
     sayOrder();
     // Sırada bekleyenler ve tek tek açılan midyeler yeni zar üretmez.
-    if(day.stock>0 && mafiaRoll())onMafia();
+    if(day.stock>0 && mafiaRoll())onMafia?.();
   }
   function sayOrder() {
     const c = serving;
@@ -491,6 +493,8 @@ export function createMusselStall({ onMafia, scene, world, getPlayer, getYaw, se
   return {
     update,
     get busy() { return state !== 'idle'; },
+    // Tezgâhı hemen topla (tanıtım videosu için): özet gösterilmez.
+    abort() { if (state === 'idle') return; setup.hidden = game.hidden = true; if (state === 'setup') { closeSetup(); return; } closeDay(); },
     get state() { return state; },
     _test: { get day() { return day; }, get knife() { return knife; }, press, openSetup, openStall, setQty, cust }
   };

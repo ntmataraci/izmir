@@ -4,6 +4,7 @@ import {createSailing,createMetro,FARE,LANES} from './korfez.js';
 import {AX,AZ,MARKET,quay} from './alsancak.js';
 import {sfx} from './ses.js';
 import {PORTS,LINES} from './iskeleler.js';
+import {fame} from './olaylar.js';
 
 export function terminal(x,z){
   if(Math.hypot(x-30,z-42)<11||Math.hypot(x-38,z-58)<10)return 'vapur';
@@ -30,6 +31,12 @@ export function createTransit({world,camera,player,reducedMotion,active,release,
     <section id="voyage" hidden>
       <div class="trip-card"><strong></strong><span></span><progress max="1"></progress></div>
       <div class="helm"><button aria-label="Sola kır">◀</button><div><strong></strong><span>A / D · Şerit değiştir</span></div><button aria-label="Sağa kır">▶</button></div>
+      <div class="gull-deck" hidden style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;background:rgba(18,32,28,.86);padding:8px 12px;border-radius:12px;color:#f5f2e6;font-size:12px">
+        <button id="buy-tea" type="button" style="padding:5px 9px;border-radius:8px;background:#2f6a4f;color:#fff;font-weight:600">☕ Çay 20 ₺</button>
+        <button id="buy-gevrek" type="button" style="padding:5px 9px;border-radius:8px;background:#8a5a2f;color:#fff;font-weight:600">🥯 Gevrek 20 ₺</button>
+        <button id="throw-gevrek" type="button" hidden style="padding:5px 10px;border-radius:8px;background:#d8a42a;color:#1d241f;font-weight:700">Martıya at (Boşluk)</button>
+        <span id="gull-score" style="font-weight:700;color:#ffd34d"></span>
+      </div>
       <div class="trip-actions"><button id="pause-ride">Duraklat</button><button id="skip-ride">Yolculuğu geç</button></div>
     </section>`;
   document.body.append(overlay);
@@ -37,7 +44,30 @@ export function createTransit({world,camera,player,reducedMotion,active,release,
   const pubButton=document.getElementById('izgu-walk');
   const board=el('#board-ride'),guide=document.getElementById('als-place'),ticket=el('dialog'),trip=el('#voyage');
   const passenger=el('#passenger'),captain=el('#captain'),skip=el('#skip-ride'),pause=el('#pause-ride');
+  const gullDeck=el('.gull-deck'),buyTea=el('#buy-tea'),buyGevrek=el('#buy-gevrek'),throwGevrek=el('#throw-gevrek'),gullScore=el('#gull-score');
   let port=null,ride=null,walking=[],manual=false,paused=false,previousHits=0,dest='alsancak',arrival='alsancak';
+  let gevrekLeft=0,gullCatches=0,gullCombo=0;
+  function updateGullUI(){
+    const onDeck=ride===sail&&!manual;
+    gullDeck.hidden=!onDeck;
+    if(!onDeck)return;
+    throwGevrek.hidden=gevrekLeft<=0;
+    throwGevrek.textContent=`🥯 Martıya at (${gevrekLeft}) · Boşluk`;
+    gullScore.textContent=gullCatches?`Martı: ${gullCatches}`+(gullCombo>1?` (×${gullCombo} kombo)`:''):'Büfeden çay/gevrek al';
+  }
+  function tossGevrek(){
+    if(ride!==sail||manual||paused||gevrekLeft<=0)return;
+    if(sail.throwCrumb()){gevrekLeft--;sfx.swish?.(.25);updateGullUI();}
+  }
+  buyTea.onclick=()=>{
+    if(!wallet.spend(20,'Vapur çayı')){toast('Çay için 20 ₺ gerekiyor.');return}
+    sfx.coin?.(.3);fame.add(2,'Vapur çayı');toast('İnce belli bardakta sıcak çay! (+2 Ün)');
+  };
+  buyGevrek.onclick=()=>{
+    if(!wallet.spend(20,'Vapur gevreği')){toast('Gevrek için 20 ₺ gerekiyor.');return}
+    sfx.coin?.(.3);gevrekLeft+=10;updateGullUI();toast('10 parça gevrek aldın! Boşluk ile martılara at.');
+  };
+  throwGevrek.onclick=tossGevrek;
   const here=()=>terminal(player.x,player.z);
   // Alsancak rehber kartı yalnızca iskele ve çarşı çevresinde; Pasaport ve Konak normal arayüzü kullanır.
   const far=()=>player.z>AZ-80&&player.x>AX-420;
@@ -80,17 +110,21 @@ export function createTransit({world,camera,player,reducedMotion,active,release,
       wallet.add(-FARE,reason);
     }
     ride=train?rail:sail;manual=pilot;paused=false;previousHits=0;
+    gevrekLeft=0;gullCatches=0;gullCombo=0;
     ticket.close();release();sfx.depart(train);
     document.body.classList.add('at-sea');trip.hidden=false;
     el('.trip-card strong').textContent=el('dialog h2').textContent;
     el('.helm').hidden=!pilot;skip.hidden=pilot;
     pause.textContent='Duraklat';
+    updateGullUI();
     ride.begin(back,manual,leg);updateRide(0);
   }
   function finish(score=''){
     if(!ride)return;
     const back=arrival==='karsiyaka';
-    ride.stop();ride=null;trip.hidden=true;
+    const bonus=gullCatches?Math.min(60,gullCatches*3):0;
+    if(bonus){fame.add(bonus,'Vapurda martı besleme');score+=` Martılarla +${bonus} Ün.`;}
+    ride.stop();ride=null;trip.hidden=true;gullDeck.hidden=true;
     document.body.classList.remove('at-sea');
     arrive(back,arrival);release();
     document.body.classList.toggle('in-als',far());
@@ -98,7 +132,12 @@ export function createTransit({world,camera,player,reducedMotion,active,release,
   }
   function updateRide(dt){
     if(!ride||paused)return;
-    const {p,passed,hits,lane,impact,next}=ride.move(dt);
+    const {p,passed,hits,lane,impact,next,gullCaught}=ride.move(dt);
+    if(gullCaught){
+      gullCatches+=gullCaught;gullCombo+=gullCaught;
+      sfx.gull?.();
+      updateGullUI();
+    }
     el('progress').value=p;
     el('.trip-card span').textContent=manual?(passed-hits)+' / 8 temiz geçiş':ride===rail?
       p<.49?'Yer altı · Alaybey':p<.83?'Körfez manzarası':'İskeleye varış':'Yolcu güvertesi · '+Math.floor(p*100)+'%';
@@ -167,6 +206,7 @@ export function createTransit({world,camera,player,reducedMotion,active,release,
       e.stopImmediatePropagation();
       if(e.code==='Tab'||e.ctrlKey||e.metaKey)return;
       e.preventDefault();if(e.repeat)return;
+      if(e.code==='Space'&&ride===sail&&!manual&&gevrekLeft>0&&!paused){tossGevrek();return}
       if(e.code==='Escape'||e.code==='Space')toggle();
       if(['KeyA','ArrowLeft'].includes(e.code))steer(-1);
       if(['KeyD','ArrowRight'].includes(e.code))steer(1);

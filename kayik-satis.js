@@ -1,14 +1,18 @@
 import {wallet,tl} from './cuzdan.js';
 import {sfx} from './ses.js';
+import {fame} from './olaylar.js';
+import {discountedPrice,fameDiscount} from './profil.js';
+import {FISH,PRICE} from './balik.js';
 
 const key=id=>'bostanli-kayik:'+id;
 export function ownedName(id){
   try{return localStorage.getItem(key(id))||''}catch{return ''}
 }
 export function buyBoat(boat,name){
-  if(ownedName(boat.id)||!wallet.can(boat.price))return false;
+  const price=discountedPrice(boat.price,fame.value);
+  if(ownedName(boat.id)||!wallet.can(price))return false;
   try{localStorage.setItem(key(boat.id),name)}catch{return false}
-  return wallet.spend(boat.price,'Kayık · '+name);
+  return wallet.spend(price,'Kayık · '+name);
 }
 
 export function facingBoat(boats,player,yaw){
@@ -33,7 +37,7 @@ function paintName(boat,name){
   g.fillStyle='#fff5d8';g.fillText(name,256,51,476);map.needsUpdate=true;
 }
 
-export function boatShop({boats,player,getYaw,active,release,board}){
+export function boatShop({boats,player,getYaw,active,release,board,getFishing=()=>null}){
   for(const b of boats){
     const saved=ownedName(b.id);
     if(saved)paintName(b,saved);
@@ -48,6 +52,7 @@ export function boatShop({boats,player,getYaw,active,release,board}){
     <div><span>Satış fiyatı</span><strong></strong></div>
     <output aria-live="polite"></output>
     <button type="button" class="boat-board" hidden>Kayığa bin</button>
+    <div id="fish-board" style="margin-top:10px;padding-top:10px;border-top:1px solid #d7d2c2;font-size:12px"></div>
     <footer><button type="button">Kapat</button><button type="button">Satın al</button></footer>`;
   document.body.append(hint,dlg);
   const el=q=>dlg.querySelector(q);
@@ -56,17 +61,46 @@ export function boatShop({boats,player,getYaw,active,release,board}){
   const target=()=>active()?facingBoat(boats,player,getYaw()):null;
   function show(boat){
     const saved=ownedName(boat.id);
+    const price=discountedPrice(boat.price,fame.value);
+    const disc=fameDiscount(fame.value);
     el('h2').textContent=saved||boat.name;
-    el('p').textContent=boat.type+'  ·  '+boat.len.toFixed(1).replace('.',',')+' m  ·  Bostanlı';
+    el('p').textContent=boat.type+'  ·  '+boat.len.toFixed(1).replace('.',',')+' m  ·  Bostanlı'+(disc?` · %${Math.round(disc*100)} ün indirimi`:'');
     input.value=saved||boat.name;
     el('b').textContent=tl(wallet.balance);
-    el('strong').textContent=saved?'Sana ait':tl(boat.price);
+    el('strong').textContent=saved?'Sana ait':tl(price);
     el('.boat-board').hidden=!saved;
     action.textContent=saved?'Adı kaydet':'Satın al';
-    action.disabled=!saved&&!wallet.can(boat.price);
+    action.disabled=!saved&&!wallet.can(price);
     status.textContent=saved?'Kayığın bu rıhtımda bağlı.':action.disabled?
-      'Bakiye yetersiz. '+tl(boat.price-wallet.balance)+' daha gerekiyor.':
-      'Satın aldıktan sonra '+tl(wallet.balance-boat.price)+' kalacak.';
+      'Bakiye yetersiz. '+tl(price-wallet.balance)+' daha gerekiyor.':
+      'Satın aldıktan sonra '+tl(wallet.balance-price)+' kalacak.';
+    renderFishBoard();
+  }
+  function renderFishBoard(){
+    const box=el('#fish-board'),f=getFishing();
+    if(!box||!f){return}
+    const log=f.fishLog||{},gear=f.gear||{};
+    const items=[
+      {id:'line',name:'Sağlam Misina',desc:'Gerilim %35 yavaş artar',price:300},
+      {id:'bucket',name:'Geniş Livar',desc:'Bölge +%18, satış +%15',price:400},
+      {id:'finder',name:'Balık Bulucu',desc:'Açık suda sürü halkası',price:600}
+    ];
+    let html='<strong>🎣 Ekipman & Körfez Balık Defteri</strong><div style="display:grid;gap:4px;margin:6px 0 8px">';
+    for(const it of items){
+      const own=!!gear[it.id];
+      html+=`<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span><b>${it.name}</b> · <small>${it.desc}</small></span><button type="button" data-gear="${it.id}" data-price="${it.price}" style="padding:3px 8px;border-radius:6px;background:${own?'#6d8575':'#284f3e'};color:#fff;font-weight:700" ${own?'disabled':''}>${own?'Alındı':tl(it.price)}</button></div>`;
+    }
+    html+='</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 10px">';
+    for(const [k,info] of Object.entries(FISH)){
+      const r=log[k];
+      html+=`<span>${r?'✅':'⬜'} ${info.name} (${tl(PRICE[k])}): <b>${r?`${r.maxLen} cm · ${r.maxKg.toFixed(2)} kg`:'—'}</b></span>`;
+    }
+    html+='</div>';
+    box.innerHTML=html;
+    box.querySelectorAll('button[data-gear]').forEach(b=>b.onclick=()=>{
+      const it=items.find(x=>x.id===b.dataset.gear);
+      if(it&&f.buyGear(it.id,it.price,it.name))renderFishBoard();
+    });
   }
   function open(){
     const boat=target();
@@ -113,7 +147,8 @@ export function boatShop({boats,player,getYaw,active,release,board}){
       if(!boat||boat.id===lastHint)return;
       lastHint=boat.id;
       const saved=ownedName(boat.id);
-      hint.textContent=saved?'U  ·  Kayığım  ·  '+saved:'U  ·  '+boat.name+'  ·  Satın al  '+tl(boat.price);
+      const price=discountedPrice(boat.price,fame.value);
+      hint.textContent=saved?'U  ·  Kayığım  ·  '+saved:'U  ·  '+boat.name+'  ·  Satın al  '+tl(price);
     }
   };
 }

@@ -15,6 +15,16 @@ export function createSailing({world,player,camera,getFishing,release,restore,to
     patch.rotation.x=-Math.PI/2;wake.add(patch);
   }
   wake.visible=false;world.scene.add(wake);
+  const hotspot=new T.Mesh(new T.RingGeometry(8,9.2,32).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x68f0d4,transparent:true,opacity:.65,side:T.DoubleSide,depthWrite:false}));
+  hotspot.visible=false;world.scene.add(hotspot);
+  let hotPos=[0,0],hotValid=false;
+  function placeHotspot(px,pz){
+    for(let i=0;i<16;i++){
+      const a=Math.random()*Math.PI*2,r=70+Math.random()*90,x=px+Math.cos(a)*r,z=pz+Math.sin(a)*r;
+      if(world.isWater(x,z)&&world.shore(x,z).d>=42){hotPos=[x,z];hotValid=true;hotspot.position.set(x,-.48,z);return}
+    }
+    hotValid=false;
+  }
   function board(b,yaw,pitch){
     if(boat||getFishing().state!=='none')return;
     home={p:player.clone(),yaw,pitch};
@@ -35,6 +45,7 @@ export function createSailing({world,player,camera,getFishing,release,restore,to
     }
     clearance=world.shore(player.x,player.z).d;
     boat.lines.visible=false;hud.hidden=false;document.body.classList.add('sailing');
+    if(getFishing()?.gear?.finder)placeHotspot(player.x,player.z);
     release();
     toast('W ile rıhtımdan ayrıl. Büyük balıklar için kıyıdan 40 m açıl.');
   }
@@ -42,7 +53,7 @@ export function createSailing({world,player,camera,getFishing,release,restore,to
     if(!boat)return;
     document.body.classList.remove('sailing');getFishing().stow();
     boat.model.position.set(boat.x,0,boat.z);boat.model.rotation.set(0,0,0);
-    boat.lines.visible=true;boat=null;wake.visible=false;hud.hidden=true;
+    boat.lines.visible=true;boat=null;wake.visible=false;hotspot.visible=false;hud.hidden=true;
     player.copy(home.p);restore(home.yaw,home.pitch);release();
   }
   function askDock(){
@@ -98,7 +109,11 @@ export function createSailing({world,player,camera,getFishing,release,restore,to
         p.scale.set(.18*(1-age)+.05,.55*(1-age)+.08,1);
       });
     }
-    const area=clearance>=40?'Açık su · Büyük balık':'Kıyı · '+Math.ceil(40-clearance)+' m daha açıl';
+    const hasFinder=!!fishing.gear?.finder;
+    hotspot.visible=hasFinder&&hotValid;
+    if(hotspot.visible){const s=1+Math.sin(time*3)*.08;hotspot.scale.set(s,1,s);}
+    const inHot=hasFinder&&hotValid&&Math.hypot(player.x-hotPos[0],player.z-hotPos[1])<15;
+    const area=inHot?'📡 Balık Sürüsü (Nadir Şans!)':clearance>=40?'Açık su · Büyük balık':'Kıyı · '+Math.ceil(40-clearance)+' m daha açıl';
     status.textContent=(anchored?'Demirde':Math.round(Math.abs(speed)*3.6)+' km/sa')+'  ·  '+area;
     cast.disabled=fishing.busy;
     cast.textContent=!anchored?'O · Olta at':fishing.state==='bite'?'Balığı çek':'Oltayı topla';
@@ -114,6 +129,6 @@ export function createSailing({world,player,camera,getFishing,release,restore,to
   }
   return {board,dock,update,view,get active(){return !!boat},
     get sound(){return boat?{speed,anchored:getFishing().state!=='none'}:null},
-    get tackle(){return boat?{dx:-Math.sin(heading),dz:-Math.cos(heading),reach:boat.len*.43,deep:clearance>=40}:null}
+    get tackle(){return boat?{dx:-Math.sin(heading),dz:-Math.cos(heading),reach:boat.len*.43,deep:clearance>=40,hot:!!getFishing()?.gear?.finder&&hotValid&&Math.hypot(player.x-hotPos[0],player.z-hotPos[1])<15}:null}
   };
 }

@@ -12,15 +12,23 @@ import { sfx } from './ses.js';
 //  K        : kovadaki balıkları sat (ya da kovadaki Sat düğmesi)
 
 // Balıkçının alış fiyatı, tane başına.
-export const PRICE = { istavrit: 50, cipura: 100, levrek: 200 };
+export const PRICE = { istavrit: 50, mirmir: 75, karagoz: 90, cipura: 100, levrek: 200, kalamar: 220, sinarit: 350 };
 
 export const FISH = {
-  istavrit: { name: 'İstavrit', chance: .52, len: [14, 26], kg: l => .0095 * l ** 3 / 1000, zone: 92, speed: 1.25, jump: .55, calm: .7, gain: .42, loss: .22, strain: .38,
+  istavrit: { name: 'İstavrit', chance: .36, len: [14, 26], kg: l => .0095 * l ** 3 / 1000, zone: 92, speed: 1.25, jump: .55, calm: .7, gain: .42, loss: .22, strain: .38,
     line: 'Küçük ama kıpır kıpır!' },
-  cipura: { name: 'Çipura', chance: .31, len: [20, 38], kg: l => .016 * l ** 3 / 1000, zone: 76, speed: 1, jump: .75, calm: .55, gain: .34, loss: .26, strain: .5,
+  mirmir: { name: 'Mırmır', chance: .20, len: [16, 28], kg: l => .012 * l ** 3 / 1000, zone: 82, speed: 1.15, jump: .6, calm: .65, gain: .40, loss: .23, strain: .42,
+    line: 'Çizgili mırmır, kumluk sever.' },
+  karagoz: { name: 'Karagöz', chance: .16, len: [18, 34], kg: l => .017 * l ** 3 / 1000, zone: 74, speed: 1.2, jump: .7, calm: .55, gain: .35, loss: .25, strain: .48,
+    line: 'Taşlık dibin kralı!' },
+  cipura: { name: 'Çipura', chance: .18, len: [20, 38], kg: l => .016 * l ** 3 / 1000, zone: 76, speed: 1, jump: .75, calm: .55, gain: .34, loss: .26, strain: .5,
     line: 'Yanlara kaçıyor, dikkat!' },
-  levrek: { name: 'Levrek', chance: .17, len: [30, 60], kg: l => .0105 * l ** 3 / 1000, zone: 62, speed: 1.45, jump: 1, calm: .35, gain: .28, loss: .3, strain: .62,
-    line: 'Ağır! Sert silkeliyor!' }
+  levrek: { name: 'Levrek', chance: .10, len: [30, 60], kg: l => .0105 * l ** 3 / 1000, zone: 62, speed: 1.45, jump: 1, calm: .35, gain: .28, loss: .3, strain: .62,
+    line: 'Ağır! Sert silkeliyor!' },
+  kalamar: { name: 'Gece Kalamarı', chance: 0, len: [22, 42], kg: l => .008 * l ** 3 / 1000, zone: 70, speed: 1.3, jump: .85, calm: .5, gain: .33, loss: .26, strain: .46,
+    line: 'Mavi saatte ışığa geldi!' },
+  sinarit: { name: 'Sinarit', chance: 0, len: [35, 72], kg: l => .013 * l ** 3 / 1000, zone: 56, speed: 1.55, jump: 1.05, calm: .3, gain: .26, loss: .32, strain: .65,
+    line: 'Açık suyun nadir avı! Sıkı tut!' }
 };
 
 // Balık çizimleri: istavrit mavi-yeşil sırt ve yan çizgi, çipura derin gövde ve
@@ -35,17 +43,20 @@ export function drawFish(g, kind, x, y, L, flip = false, silhouette = false) {
   body.bezierCurveTo(L * .15, H * .62, -L * .35, H * .7, -L * .5, 0);
   if (silhouette) { g.fillStyle = 'rgba(30,45,55,.85)'; g.fill(body); g.restore(); return; }
   const grad = g.createLinearGradient(0, -H, 0, H);
-  const back = { istavrit: '#2f6f7a', cipura: '#7f8d96', levrek: '#5d6b74' }[kind];
+  const back = { istavrit: '#2f6f7a', mirmir: '#8c8a7a', karagoz: '#68747c', cipura: '#7f8d96', levrek: '#5d6b74', kalamar: '#b85a6a', sinarit: '#a84e58' }[kind] || '#5d6b74';
   grad.addColorStop(0, back); grad.addColorStop(.55, '#d9e1e4'); grad.addColorStop(1, '#f4f6f4');
   g.fillStyle = grad; g.fill(body);
   g.strokeStyle = 'rgba(20,30,35,.55)'; g.lineWidth = Math.max(1, L * .02); g.stroke(body);
   // Sırt yüzgeci.
   g.beginPath();
-  if (kind === 'levrek') { for (let i = 0; i < 6; i++) { g.moveTo(-L * .18 + i * L * .05, -H * .5); g.lineTo(-L * .15 + i * L * .05, -H * .85); } }
+  if (kind === 'levrek' || kind === 'sinarit') { for (let i = 0; i < 6; i++) { g.moveTo(-L * .18 + i * L * .05, -H * .5); g.lineTo(-L * .15 + i * L * .05, -H * .85); } }
   else { g.moveTo(-L * .2, -H * .5); g.quadraticCurveTo(-L * .05, -H * .95, L * .12, -H * .45); }
   g.stroke();
   if (kind === 'istavrit') { g.beginPath(); g.moveTo(-L * .3, -H * .05); g.quadraticCurveTo(0, -H * .3, L * .36, 0); g.strokeStyle = '#1d3b40'; g.stroke(); }
+  if (kind === 'mirmir') { g.strokeStyle = 'rgba(60,55,45,.55)'; for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(i * L * .1, -H * .45); g.lineTo(i * L * .1, H * .35); g.stroke(); } }
+  if (kind === 'karagoz') { g.fillStyle = '#1f2428'; g.beginPath(); g.arc(L * .28, 0, L * .05, 0, 7); g.fill(); }
   if (kind === 'cipura') { g.fillStyle = '#d9a72c'; g.fillRect(-L * .4, -H * .3, L * .05, H * .22); }
+  if (kind === 'kalamar') { g.strokeStyle = '#9c3a4a'; for (let i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(L * .45, i * H * .15); g.lineTo(L * .64, i * H * .25); g.stroke(); } }
   // Göz.
   g.fillStyle = '#fff'; g.beginPath(); g.arc(-L * .36, -H * .12, L * .045, 0, 7); g.fill();
   g.fillStyle = '#111'; g.beginPath(); g.arc(-L * .365, -H * .12, L * .024, 0, 7); g.fill();
@@ -56,14 +67,18 @@ function el(tag, cls, parent, text) {
   const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; parent?.appendChild(e); return e;
 }
 
-export function offshoreCatch(random=Math.random){
-  const kind=random()<.65?'cipura':'levrek';
-  const len=kind==='cipura'?40+Math.round(random()*25):61+Math.round(random()*29);
+export function offshoreCatch(random=Math.random, hot=false){
+  const r=random();
+  const kind=r<(hot?.30:.15)?'sinarit':r<.65?'cipura':'levrek';
+  const len=kind==='sinarit'?42+Math.round(random()*30):kind==='cipura'?40+Math.round(random()*25):61+Math.round(random()*29);
   return {kind,len,deep:true};
 }
 export const saleValue=b=>PRICE[b.kind]+(b.deep?Math.round(b.kg*12)*10:0);
 
-export function createFishing({ getBoat=()=>null, scene, camera, world, getPlayer, toast, isActive, quick = false }) {
+const LOG_KEY='karsiyaka-balik-defter-v1';
+const GEAR_KEY='karsiyaka-balik-ekipman-v1';
+
+export function createFishing({ getBoat=()=>null, scene, camera, world, getPlayer, toast, isActive, quick = false, onCatch = () => {}, isNight = () => false }) {
   const ui = el('div', 'fish-ui', document.body);
   const prompt = el('div', 'fish-prompt', ui); prompt.hidden = true;
   const alarm = el('div', 'fish-alarm', ui); alarm.hidden = true;
@@ -74,6 +89,12 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
   const hint = el('div', 'fish-hint', game);
   const g = canvas.getContext('2d');
   const bucket = [];
+  let fishLog = {};
+  try { fishLog = JSON.parse(localStorage.getItem(LOG_KEY) || '{}') || {}; } catch { }
+  let gear = { line: false, bucket: false, finder: false };
+  try { gear = { ...gear, ...JSON.parse(localStorage.getItem(GEAR_KEY) || '{}') }; } catch { }
+  const saveLog = () => { try { localStorage.setItem(LOG_KEY, JSON.stringify(fishLog)); } catch { } };
+  const saveGear = () => { try { localStorage.setItem(GEAR_KEY, JSON.stringify(gear)); } catch { } };
 
   // ---- olta, çatal, misina, şamandıra, zil
   const rod = new T.Group(); rod.visible = false; scene.add(rod);
@@ -155,8 +176,9 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
     toast('Burada su yeterince derin değil, biraz ilerle.');
   }
   function pickFish() {
+    if (isNight() && Math.random() < .24) return 'kalamar';
     let r = Math.random();
-    for (const [kind, f] of Object.entries(FISH)) { if ((r -= f.chance) <= 0) return kind; }
+    for (const [kind, f] of Object.entries(FISH)) { if (f.chance > 0 && (r -= f.chance) <= 0) return kind; }
     return 'istavrit';
   }
   function collect(msg) {
@@ -179,6 +201,10 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
     if (result === 'caught') {
       const l = fish.len, kg = f.kg(l);
       bucket.push({ kind: fish.kind, len: l, kg, deep:!!fish.deep });
+      const prev = fishLog[fish.kind] || { count: 0, maxLen: 0, maxKg: 0 };
+      fishLog[fish.kind] = { count: prev.count + 1, maxLen: Math.max(prev.maxLen, l), maxKg: Math.max(prev.maxKg, kg) };
+      saveLog();
+      onCatch(fish.kind, !!fish.deep);
       title.textContent = (fish.deep?'İri ':'')+f.name+' tuttun!';
       hint.textContent = `${l} cm · ${kg < 1 ? Math.round(kg * 1000) + ' g' : kg.toFixed(2).replace('.', ',') + ' kg'} — kovaya koydun.`;
       renderBucket();
@@ -191,7 +217,7 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
       hint.textContent = fish.kind === 'levrek' ? 'Levrek kurnazdır, bir dahaki sefere.' : 'Kaçan balık büyük olur derler…';
     }
   }
-  const worth = () => bucket.reduce((s, b) => s + saleValue(b), 0);
+  const worth = () => Math.round(bucket.reduce((s, b) => s + saleValue(b), 0) * (gear.bucket ? 1.15 : 1));
   function sellAll() {
     if (!bucket.length) { toast('Kovan boş.'); return; }
     if (state === 'fight') return;
@@ -217,7 +243,7 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
     sell.addEventListener('click', e => { e.stopPropagation(); sellAll(); sell.blur(); });
   }
   function fightStep(dt) {
-    const f = FISH[fish.kind], zoneH = f.zone / 340;
+    const f = FISH[fish.kind], zoneH = (f.zone * (gear.bucket ? 1.18 : 1)) / 340;
     if (F.result) {
       F.resultT += dt;
       if (F.resultT > 2.6) { game.hidden = true; reelIn(); sfx.reelIn(.7); }
@@ -248,7 +274,7 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
       if (F.reelT <= 0) { F.reelT = Math.max(0, F.reelT + 1); F.hold ? sfx.reel(.5 + F.strain * .45, 1 + F.strain * .4) : sfx.reel(.35, .78); }
     }
     F.progress += (inside ? f.gain : -f.loss) * dt;
-    F.strain = Math.max(0, F.strain + (F.hold && !inside ? f.strain : -.3) * dt);
+    F.strain = Math.max(0, F.strain + (F.hold && !inside ? f.strain * (gear.line ? .65 : 1) : -.3) * dt);
     if (F.progress >= 1) endFight('caught');
     else if (F.strain >= 1) endFight('snap');
     else if (F.progress <= 0) endFight('lost');
@@ -334,7 +360,7 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
         timer -= dt;
         if (timer <= 0) {
           const kind = pickFish(), f = FISH[kind];
-          fish = getBoat()?.deep ? offshoreCatch() : { kind, len: Math.round(f.len[0] + Math.random() ** 1.6 * (f.len[1] - f.len[0])) };
+          fish = getBoat()?.deep ? offshoreCatch(Math.random, !!getBoat()?.hot) : { kind, len: Math.round(f.len[0] + Math.random() ** 1.6 * (f.len[1] - f.len[0])) };
           state = 'bite'; ringT = 0;
           toast('Zil çalıyor! Oltaya balık geldi.');
         }
@@ -380,6 +406,22 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
     get busy() { return state === 'fight'; },
     get state() { return state; },
     get bucket() { return bucket; },
+    get fishLog() { return { ...fishLog }; },
+    get gear() { return { ...gear }; },
+    buyGear(id, price, name) {
+      if (gear[id]) return false;
+      if (!wallet.spend(price, 'Balık ekipmanı: ' + name)) { toast(`Bakiye yetersiz (${tl(price)}).`); return false; }
+      gear[id] = true; saveGear(); sfx.coin?.(); toast(`${name} alındı!`); return true;
+    },
+    renderBucket,
+    hasFish(kind) { return bucket.some(b => b.kind === kind); },
+    takeFish(kind) {
+      const idx = bucket.findIndex(b => b.kind === kind);
+      if (idx < 0) return false;
+      bucket.splice(idx, 1);
+      renderBucket();
+      return true;
+    },
     sell: sellAll,
     _test: { F, startFight: () => startFight(), forceBite: () => { timer = 0; } }
   };

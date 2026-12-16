@@ -1,13 +1,18 @@
+import { EVENING_SPOTS } from './sahil.js';
+
 // Ortam sesi: kıyıya vuran dalgalar, köpük hışırtısı, rüzgâr, martılar, şehir uğultusu,
-// uzaktan geçen arabalar, gece cırcır böcekleri ve ara sıra vapur düdüğü.
+// uzaktan geçen arabalar, gece cırcır böcekleri, akşam/gece kayalıkta akustik gitar,
+// çimlerde oturan grupların hafif konuşma mırıltısı ve ara sıra vapur düdüğü.
 // Hepsi Web Audio ile üretilir (dosya yüklemez). Karışım, oyuncunun kıyıya uzaklığına,
 // denizin hangi yanda kaldığına (stereo) ve gece/gündüze göre sürekli ayarlanır.
 export function createAmbience({ shore }) {
   let ac = null, master = null, on = false, pumpTimer = 0;
   let pink, brown, rev, seaPan, waveBus, bedSea, wind, windBp, city, nightBus, sfx;
+  let guitarBus, guitarPan, chatBus, chatPan;
+  let rainBus, rideBus, bazaarBus, radioBus, radioOn = false, rainOn = false, rideSp = 0;
   let outboard=null, windK=.4; // windK: 0 sakin .. 1 rüzgârlı (havadan gelir)
-  const mix = { sea: .6, city: .4, pan: 0, night: false, pier: false };
-  const next = { wave: 0, gull: 0, car: 0, cricket: 0, horn: 0, gust: 0 };
+  const mix = { sea: .6, city: .4, pan: 0, night: false, pier: false, guitar: 0, guitarPan: 0, chat: 0, chatPan: 0, bazaar: 0 };
+  const next = { wave: 0, gull: 0, car: 0, cricket: 0, horn: 0, gust: 0, guitar: 0, chat: 0, radio: 0 };
   const R = Math.random, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
   // Döngüde tıklama olmasın diye başı/sonu harmanlanmış stereo gürültü.
@@ -121,6 +126,17 @@ export function createAmbience({ shore }) {
     const tyres = gain(.18); chain(loopSrc(pink, 5.5), filter('bandpass', 700, .5), filter('lowpass', 1400, .5), tyres, city);
 
     nightBus = gain(0); nightBus.connect(master);
+    guitarPan = panner(0); guitarBus = gain(0);
+    const guitarBody = filter('peaking', 115, 1.3); guitarBody.gain.value = 3.0;
+    const guitarWarm = filter('lowpass', 3000, .7);
+    chain(guitarBus, guitarBody, guitarWarm, guitarPan, master);
+    guitarPan.connect(rev);
+    chatPan = panner(0); chatBus = gain(0);
+    chain(chatBus, filter('highpass', 180, .6), filter('lowpass', 2400, .6), chatPan, master);
+    rainBus = gain(0); chain(loopSrc(pink, 3.1), filter('bandpass', 2200, .4), rainBus, master);
+    rideBus = gain(0); chain(loopSrc(pink, 7.4), filter('bandpass', 650, .7), rideBus, master);
+    bazaarBus = gain(0); chain(loopSrc(brown, 1.9), filter('bandpass', 420, .8), bazaarBus, master);
+    radioBus = gain(0); chain(radioBus, filter('lowpass', 2600, .6), master);
     const t = ac.currentTime;
     for (const k in next) next[k] = t + .3 + R() * 2;
     next.horn = t + 40 + R() * 60;
@@ -133,22 +149,22 @@ export function createAmbience({ shore }) {
     const lp = filter('lowpass', 220, .3), g = gain(.0001), s = oneShot(pink, t, end - t);
     lp.frequency.setValueAtTime(220, t); lp.frequency.exponentialRampToValueAtTime(480 + (650 + 500 * windK) * big, t + rise); lp.frequency.exponentialRampToValueAtTime(300, t + rise + fall);
     g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(1.7 * big * (.75 + .6 * windK), t + rise); g.gain.exponentialRampToValueAtTime(.0001, t + rise + fall);
-    chain(s, lp, g, p, waveBus); cleanup(s, lp, g, p);
+    chain(s, lp, g, p, waveBus); cleanup(s, lp, g);
     // Dalganın kıyıya oturduğu andaki gövdeli, boğuk çarpma.
     const tb = t + rise - .15, lb = filter('lowpass', 170, .7), gb = gain(.0001), sb = oneShot(brown, tb, 2.2);
     gb.gain.setValueAtTime(.0001, tb); gb.gain.exponentialRampToValueAtTime(1.3 * big * (.6 + .8 * windK), tb + .14); gb.gain.exponentialRampToValueAtTime(.0001, tb + 2);
     chain(sb, lb, gb, p); cleanup(sb, lb, gb);
-    // Geri çekilen köpüğün hışırtısı.
+    // Geri çekilen köpüğün hışırtısı (en son bittiği için panner bağlantısını s2 kapatır).
     const hp = filter('highpass', 700, .5), lp2 = filter('lowpass', 3200, .4), g2 = gain(.0001), s2 = oneShot(pink, t + rise * .85, fall * 1.3 + .3);
     g2.gain.setValueAtTime(.0001, t + rise * .85); g2.gain.exponentialRampToValueAtTime(.3 * big, t + rise + .25); g2.gain.exponentialRampToValueAtTime(.0001, t + rise + fall * 1.3);
-    chain(s2, hp, lp2, g2, p); cleanup(s2, hp, lp2, g2);
+    chain(s2, hp, lp2, g2, p); cleanup(s2, hp, lp2, g2, p);
     return (rise * .7 + 1.8 + R() * 3.5) * (1.15 - .45 * windK);
   }
   function gull(t) {
     const n = 2 + Math.floor(R() * 4), base = 1050 + R() * 600, dist = .35 + R() * .65, p = panner(mix.pan * .5 + (R() - .5) * 1.4);
     const out = gain(.045 * dist), bp = filter('bandpass', 1900, .9);
     chain(out, bp, p, sfx); p.connect(rev);
-    let tk = t;
+    let tk = t, lastOsc = null;
     for (let k = 0; k < n; k++) {
       const len = k === n - 1 ? .42 : .2 + R() * .08, o = ac.createOscillator(), o2 = ac.createOscillator(), vib = ac.createOscillator(), vg = gain(base * .06), e = gain(0);
       o.type = 'sawtooth'; o2.type = 'triangle'; vib.frequency.value = 26 + R() * 10; chain(vib, vg); vg.connect(o.frequency); vg.connect(o2.frequency);
@@ -162,9 +178,13 @@ export function createAmbience({ shore }) {
       e.gain.setValueAtTime(0, tk); e.gain.linearRampToValueAtTime(1, tk + .025); e.gain.setValueAtTime(1, tk + len * .6); e.gain.linearRampToValueAtTime(0, tk + len);
       for (const osc of [o, o2, vib]) { osc.start(tk); osc.stop(tk + len + .02); }
       cleanup(o, o2g, e, vg, vib);
+      lastOsc = o;
       tk += len + .07 + R() * .1;
     }
-    setTimeout(() => { out.disconnect(); bp.disconnect(); p.disconnect(); }, (tk - ac.currentTime + 3) * 1000);
+    if (lastOsc) {
+      const prevEnd = lastOsc.onended;
+      lastOsc.onended = () => { prevEnd?.(); out.disconnect(); bp.disconnect(); p.disconnect(); };
+    }
     return 4 + R() * 12;
   }
   function car(t) {
@@ -183,13 +203,15 @@ export function createAmbience({ shore }) {
     // Kısa araba kornası (uzaktan, nadiren).
     const p = panner(pan), g = gain(0), lp = filter('lowpass', 1400, .7); chain(g, lp, p, sfx); p.connect(rev);
     const beeps = R() < .5 ? 1 : 2;
+    let last = null;
     for (let i = 0; i < beeps; i++) {
       const a = t + i * .32, o = ac.createOscillator(), o2 = ac.createOscillator(); o.type = o2.type = 'square';
       o.frequency.value = f; o2.frequency.value = f * 1.26; o.connect(g); o2.connect(g);
       g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(level * mix.city, a + .02); g.gain.setValueAtTime(level * mix.city, a + .2); g.gain.linearRampToValueAtTime(0, a + .24);
       o.start(a); o2.start(a); o.stop(a + .26); o2.stop(a + .26);
+      last = o2;
     }
-    setTimeout(() => { g.disconnect(); lp.disconnect(); p.disconnect(); }, (t - ac.currentTime + 4) * 1000);
+    if (last) last.onended = () => { g.disconnect(); lp.disconnect(); p.disconnect(); };
   }
   function ferryHorn(t) {
     // Uzak vapur düdüğü: alçak iki ses, uzun yankı.
@@ -197,11 +219,13 @@ export function createAmbience({ shore }) {
     chain(g, lp, dry, p, sfx); lp.connect(rev);
     const lvl = .06 * (.4 + mix.sea);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lvl, t + .35); g.gain.setValueAtTime(lvl, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + .6);
+    let last = null;
     for (const f of [92, 138, 184.5]) {
       const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * .97, t); o.frequency.linearRampToValueAtTime(f, t + .3);
       const og = gain(f > 150 ? .4 : 1); chain(o, og, g); o.start(t); o.stop(t + dur + .7);
+      last = o;
     }
-    setTimeout(() => { g.disconnect(); lp.disconnect(); dry.disconnect(); p.disconnect(); }, (t - ac.currentTime + dur + 4) * 1000);
+    if (last) last.onended = () => { g.disconnect(); lp.disconnect(); dry.disconnect(); p.disconnect(); };
     return 110 + R() * 150;
   }
   function crickets(t) {
@@ -209,16 +233,105 @@ export function createAmbience({ shore }) {
     const span = 6;
     for (let v = 0; v < 3; v++) {
       if (R() < .25) continue;
-      const o = ac.createOscillator(), e = gain(0), p = panner((R() - .5) * 1.6), f = 3900 + R() * 1300, lvl = .012 + R() * .014;
-      o.frequency.value = f; chain(o, e, p, nightBus);
+      const o = ac.createOscillator(), e = gain(0), bp = filter('bandpass', 4100, 1.4), p = panner((R() - .5) * 1.6), f = 3700 + R() * 1050, lvl = .01 + R() * .011;
+      o.type = 'triangle'; o.frequency.value = f; chain(o, bp, e, p, nightBus);
       let a = t + R() * .5; const gap = .45 + R() * .5, pulses = 2 + Math.floor(R() * 3);
       while (a < t + span) {
         for (let k = 0; k < pulses; k++) { const b = a + k * .045; e.gain.setValueAtTime(0, b); e.gain.linearRampToValueAtTime(lvl, b + .008); e.gain.linearRampToValueAtTime(0, b + .03); }
         a += gap * (.9 + R() * .2);
       }
-      o.start(t); o.stop(t + span + .2); cleanup(o, e, p);
+      o.start(t); o.stop(t + span + .2); cleanup(o, bp, e, p);
     }
     return span;
+  }
+  // Akustik gitar: Karplus-Strong fiziksel tel sentezi + sıcak arpejler
+  const CHORDS = [
+    [110.0, 164.81, 220.0, 261.63, 329.63], // Am
+    [87.31, 130.81, 174.61, 220.0, 261.63], // F
+    [130.81, 164.81, 196.0, 261.63, 329.63], // C
+    [98.0, 146.83, 196.0, 246.94, 293.66],  // G
+    [82.41, 123.47, 164.81, 196.0, 246.94], // Em
+  ];
+  const stringCache = new Map();
+  function karplusBuffer(freq, dur = 2.4) {
+    const key = Math.round(freq * 10);
+    if (stringCache.has(key)) return stringCache.get(key);
+    const sr = ac.sampleRate, len = Math.floor(sr * dur);
+    const buf = ac.createBuffer(1, len, sr), out = buf.getChannelData(0);
+    const period = Math.max(2, Math.round(sr / freq));
+    const ring = new Float32Array(period);
+    let lp = 0;
+    for (let i = 0; i < period; i++) { lp = lp * .6 + (R() * 2 - 1) * .4; ring[i] = lp; }
+    const damp = .995 - Math.min(.005, freq * .00001);
+    let idx = 0, prev = 0;
+    for (let i = 0; i < len; i++) {
+      const cur = ring[idx];
+      ring[idx] = damp * (.54 * cur + .46 * prev);
+      prev = cur;
+      out[i] = cur;
+      idx = (idx + 1) % period;
+    }
+    const fade = Math.min(len, Math.floor(sr * .004));
+    for (let i = 0; i < fade; i++) out[i] *= i / fade;
+    stringCache.set(key, buf);
+    return buf;
+  }
+  let chordStep = 0;
+  function guitarPluck(t, freq, vel = 1) {
+    const s = ac.createBufferSource();
+    s.buffer = karplusBuffer(freq);
+    const g = gain(.55 * vel);
+    chain(s, g, guitarBus);
+    s.start(t);
+    s.stop(t + 2.35);
+    cleanup(s, g);
+  }
+  function guitarPhrase(t) {
+    const pattern = [0, 1, 2, 4, 3, 2, 1, 2];
+    const chord = CHORDS[[0, 1, 2, 3, 4, 2, 3, 0][chordStep % 8]];
+    chordStep++;
+    const stepDur = .29 + R() * .03;
+    pattern.forEach((idx, i) => {
+      const nt = t + i * stepDur + (R() - .5) * .014;
+      const vel = i === 0 ? 1.0 : i === 3 ? .82 : .62 + R() * .15;
+      guitarPluck(nt, chord[idx], vel);
+    });
+    return pattern.length * stepDur + (chordStep % 4 === 0 ? .65 : .12);
+  }
+  // Çimlerde ve kayalıkta oturan grupların hafif sohbet mırıltısı (formant + sesli temel ton)
+  function chatter(t) {
+    const voices = 1 + (R() < .65 ? 1 : 0);
+    for (let v = 0; v < voices; v++) {
+      const female = v === 1 || R() < .45;
+      const baseF = female ? 195 + R() * 35 : 118 + R() * 24;
+      const f1 = female ? 580 + R() * 160 : 410 + R() * 120;
+      const f2 = female ? 1520 + R() * 340 : 1150 + R() * 280;
+      const start = t + v * (.22 + R() * .35);
+      const sylCount = 3 + Math.floor(R() * 4);
+      const dur = sylCount * .28 + .25;
+      const vo = ac.createOscillator();
+      vo.type = 'sawtooth';
+      vo.frequency.setValueAtTime(baseF, start);
+      vo.frequency.linearRampToValueAtTime(baseF * (.88 + R() * .16), start + dur);
+      const s = oneShot(pink, start, dur);
+      const ns = gain(.32), vg = gain(.55);
+      const bp1 = filter('bandpass', f1, 4.2), bp2 = filter('bandpass', f2, 4.8);
+      const g1 = gain(1.1), g2 = gain(.55), env = gain(.0001), p = panner((R() - .5) * .45);
+      chain(vo, vg, bp1); chain(vo, vg, bp2);
+      chain(s, ns, bp1); chain(s, ns, bp2);
+      chain(bp1, g1, env); chain(bp2, g2, env); chain(env, p, chatBus);
+      let st = start;
+      for (let k = 0; k < sylCount; k++) {
+        const sl = .10 + R() * .07;
+        env.gain.setValueAtTime(.0001, st);
+        env.gain.linearRampToValueAtTime(.65 + R() * .25, st + .025);
+        env.gain.exponentialRampToValueAtTime(.0001, st + sl);
+        st += sl + .04 + R() * .055;
+      }
+      vo.start(start); vo.stop(start + dur);
+      cleanup(s, ns, vg, bp1, bp2, g1, g2, env, p);
+    }
+    return .75 + R() * 1.1;
   }
 
   // Zamanlayıcı: verilen ana kadar olayları önceden planlar (canlıda her 250 ms'de bir çağrılır).
@@ -228,12 +341,27 @@ export function createAmbience({ shore }) {
     while (next.gull < until) next.gull += day && mix.sea > .15 && R() < .55 + mix.sea * .4 ? gull(next.gull) : 5 + R() * 6;
     while (next.car < until) next.car += mix.city > .2 && R() < (day ? .8 : .35) ? car(next.car) : 3 + R() * 4;
     while (next.cricket < until) next.cricket += mix.night ? crickets(next.cricket) : 3;
+    while (next.guitar < until) next.guitar += mix.night && !mix.aboard && mix.guitar > .02 ? guitarPhrase(next.guitar) : .6;
+    while (next.chat < until) next.chat += mix.night && !mix.aboard && mix.chat > .02 ? chatter(next.chat) : .6;
     while (next.horn < until) next.horn += mix.sea > .25 && R() < .6 ? ferryHorn(next.horn) : 45 + R() * 45;
     while (next.gust < until) {
       const t = next.gust, d = 2.5 + R() * 4.5, strong = R(), nightK = mix.night ? .7 : 1;
-      windBp.frequency.linearRampToValueAtTime(320 + strong * 700, t + d);
-      wind.gain.linearRampToValueAtTime((.015 + strong * .045) * (.6 + mix.sea * .6) * nightK * (.45 + 1.6 * windK), t + d);
+      windBp.frequency.setTargetAtTime(320 + strong * 700, t, d * .45);
+      wind.gain.setTargetAtTime((.015 + strong * .045) * (.6 + mix.sea * .6) * nightK * (.45 + 1.6 * windK), t, d * .45);
       next.gust += d;
+    }
+    while (next.radio < until) {
+      if (radioOn) {
+        const scale = [220, 246.94, 261.63, 293.66, 329.63, 349.23, 392, 440];
+        const t = next.radio, f = scale[Math.floor(R() * scale.length)];
+        const o = ac.createOscillator(), g = gain(0);
+        o.type = 'triangle'; o.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.09, t + .04); g.gain.exponentialRampToValueAtTime(.0001, t + .9);
+        o.connect(g).connect(radioBus); o.start(t); o.stop(t + .95);
+        next.radio += .45 + (R() < .35 ? .45 : 0);
+      } else {
+        next.radio += .6;
+      }
     }
   }
   function applyMix(tc = .8) {
@@ -243,11 +371,23 @@ export function createAmbience({ shore }) {
     seaPan.pan.setTargetAtTime(mix.pan, t, tc);
     city.gain.setTargetAtTime(mix.city * (mix.night ? .55 : 1) * .9, t, tc);
     nightBus.gain.setTargetAtTime(mix.night && !mix.aboard ? .6 + .4 * (1 - mix.sea) : 0, t, 2);
+    guitarBus.gain.setTargetAtTime(mix.night && !mix.aboard ? .42 * mix.guitar : 0, t, .2);
+    guitarPan.pan.setTargetAtTime(mix.guitarPan, t, .2);
+    chatBus.gain.setTargetAtTime(mix.night && !mix.aboard ? .44 * mix.chat : 0, t, .25);
+    chatPan.pan.setTargetAtTime(mix.chatPan, t, .25);
+    rainBus?.gain.setTargetAtTime(rainOn ? .14 : 0, t, .5);
+    rideBus?.gain.setTargetAtTime(rideSp > 1 ? clamp(rideSp / 20, 0, .18) : 0, t, .2);
+    bazaarBus?.gain.setTargetAtTime(mix.bazaar * .08, t, .4);
+    radioBus?.gain.setTargetAtTime(radioOn ? .55 : 0, t, .3);
   }
 
   let lastMix = 0;
   return {
     get on() { return on; },
+    get radioOn() { return radioOn; },
+    toggleRadio() { radioOn = !radioOn; if (ac && on) applyMix(.2); return radioOn; },
+    setRain(v) { rainOn = !!v; if (ac && on) applyMix(.4); },
+    setRideSpeed(v) { rideSp = v || 0; if (ac && on) applyMix(.2); },
     setWind(k) { windK = clamp(k); },
     // Oyuncunun/kameranın konumu, bakış yönü (fx,fz) ve gece bilgisi.
     update(x, z, fx, fz, night, now = performance.now(), boat=null) {
@@ -267,9 +407,24 @@ export function createAmbience({ shore }) {
       const s = shore(x, z), d = s.d;
       mix.sea = d === Infinity ? 0 : clamp(1 - (d - 6) / 130) ** 1.5;
       mix.city = .2 + .8 * clamp((d - 25) / 140);
+      mix.bazaar = x > -280 && x < -20 && z < 0 && z > -240 ? .8 : 0;
       mix.night = !!night;
       const dx = s.x - x, dz = s.z - z, L = Math.hypot(dx, dz), F = Math.hypot(fx, fz) || 1;
       mix.pan = L > 3 ? clamp((dx * -fz / F + dz * fx / F) / L * .75, -.75, .75) : 0;
+      const panTo = (tx, tz) => {
+        const vx = tx - x, vz = tz - z, d2 = Math.hypot(vx, vz);
+        return d2 > 2 ? clamp((vx * -fz / F + vz * fx / F) / d2 * .85, -.85, .85) : 0;
+      };
+      const dg = Math.hypot(EVENING_SPOTS.guitar.x - x, EVENING_SPOTS.guitar.z - z);
+      mix.guitar = mix.night ? clamp(1 - (dg - 3) / 34) ** 1.5 : 0;
+      mix.guitarPan = panTo(EVENING_SPOTS.guitar.x, EVENING_SPOTS.guitar.z);
+      let bestG = null, bestD = Infinity;
+      for (const g of EVENING_SPOTS.groups) {
+        const d0 = Math.hypot(g.x - x, g.z - z);
+        if (d0 < bestD) { bestD = d0; bestG = g; }
+      }
+      mix.chat = mix.night && bestG ? clamp(1 - (bestD - 3) / 30) ** 1.5 : 0;
+      mix.chatPan = bestG ? panTo(bestG.x, bestG.z) : 0;
       if (ac && on) applyMix();
     },
     async toggle() {

@@ -1,0 +1,310 @@
+import * as T from './vendor/three.module.min.js';
+import { wallet, tl } from './cuzdan.js';
+import { fame } from './olaylar.js';
+import { sfx } from './ses.js';
+
+// Kiralık bisiklet ve elektrikli scooter. Durakların yanındaki istasyonlarda durur;
+// yanına gelince C (ya da ekrandaki düğme) ile 10 ₺ ödenir ve binilir, tekrar C ile inilir.
+// İnilen yerde araç kalır (istasyonsuz bırakma); yeniden binmek yine 10 ₺.
+export const FEE = 10;
+const KINDS = {
+  bisiklet: { name: 'Bisiklet', speed: 13, verb: 'Bisiklete bin' },
+  scooter: { name: 'Scooter', speed: 15.5, verb: 'Scootera bin' },
+};
+// İstasyon kurulacak duraklar (route.js kimlikleri)
+const STATION_STOPS = ['iskele', 'sahil', 'anayasa', 'insan-haklari', 'bati-iskele', 'gecit', 'meydan', '1705', 'lise',
+  'gulbahce', 'yelken-kulubu', 'ucan-yunuslar', 'bostanli-iskele', 'alsancak', 'pasaport', 'cumhuriyet', 'konak'];
+
+const CSS = `
+#rent-call{position:fixed;left:max(18px,env(safe-area-inset-left));bottom:max(200px,calc(env(safe-area-inset-bottom) + 200px));z-index:21;
+  display:flex;align-items:center;gap:8px;padding:9px 13px;border:0;border-radius:12px;background:#1f3b34;color:#fff;font:600 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+#rent-call:hover{background:#28503f}
+#rent-call kbd{padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.16);font:600 11px/1.2 ui-monospace,monospace}
+#rent-call .rent-tag{padding:2px 7px;border-radius:6px;background:#7fd1a6;color:#123;font-weight:800;font-size:11px;letter-spacing:.04em}
+#rent-call[hidden]{display:none!important}`;
+
+function bikeModel(color) {
+  const g = new T.Group(), wheels = [];
+  const frame = new T.MeshStandardMaterial({ color, roughness: .45, metalness: .35 });
+  const dark = new T.MeshStandardMaterial({ color: 0x1c1d1f, roughness: .7 });
+  const steel = new T.MeshStandardMaterial({ color: 0xb9bec2, roughness: .3, metalness: .85 });
+  const tyre = new T.TorusGeometry(.33, .035, 8, 24);
+  const spokes = new T.CylinderGeometry(.006, .006, .64, 4);
+  for (const z of [-.52, .52]) {
+    const w = new T.Group(); w.position.set(0, .36, z);
+    const t = new T.Mesh(tyre, dark); t.rotation.y = Math.PI / 2; w.add(t);
+    for (let k = 0; k < 4; k++) { const s = new T.Mesh(spokes, steel); s.rotation.x = k * Math.PI / 4; w.add(s); }
+    g.add(w); wheels.push(w);
+  }
+  const tube = (ax, ay, az, bx, by, bz, r = .022, m = frame) => {
+    const a = new T.Vector3(ax, ay, az), b = new T.Vector3(bx, by, bz), len = a.distanceTo(b);
+    const mesh = new T.Mesh(new T.CylinderGeometry(r, r, len, 8), m);
+    mesh.position.copy(a).add(b).multiplyScalar(.5);
+    mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    g.add(mesh);
+  };
+  // Kadro: arka göbek, pedal, sele borusu, gidon borusu (ön -z)
+  tube(0, .36, .52, 0, .4, 0); tube(0, .4, 0, 0, .86, .12); tube(0, .86, .12, 0, .82, -.38);
+  tube(0, .4, 0, 0, .78, -.4); tube(0, .36, -.52, 0, 1.0, -.42, .02, steel); tube(0, .36, .52, 0, .84, .14, .016);
+  tube(-.26, 1.02, -.44, .26, 1.02, -.44, .016, steel); // gidon
+  for (const s of [-1, 1]) { const grip = new T.Mesh(new T.CylinderGeometry(.022, .022, .1, 8), dark); grip.rotation.z = Math.PI / 2; grip.position.set(s * .25, 1.02, -.44); g.add(grip); }
+  const seat = new T.Mesh(new T.BoxGeometry(.13, .05, .26), dark); seat.position.set(0, .92, .16); g.add(seat);
+  const basket = new T.Mesh(new T.BoxGeometry(.34, .2, .26), new T.MeshStandardMaterial({ color: 0x2b2d2f, roughness: .6, metalness: .4, wireframe: false }));
+  basket.position.set(0, .9, -.66); g.add(basket);
+  const crank = new T.Mesh(new T.CylinderGeometry(.09, .09, .03, 12), steel); crank.rotation.z = Math.PI / 2; crank.position.set(.05, .4, 0); g.add(crank);
+  const fender = new T.Mesh(new T.TorusGeometry(.36, .02, 4, 12, Math.PI * .7), frame); fender.rotation.y = Math.PI / 2; fender.position.set(0, .36, .52); fender.rotation.x = -.3; g.add(fender);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return { group: g, wheels, radius: .36 };
+}
+
+function scooterModel(color) {
+  const g = new T.Group(), wheels = [];
+  const body = new T.MeshStandardMaterial({ color, roughness: .4, metalness: .3 });
+  const dark = new T.MeshStandardMaterial({ color: 0x18191b, roughness: .65 });
+  const steel = new T.MeshStandardMaterial({ color: 0x9aa1a6, roughness: .3, metalness: .8 });
+  for (const z of [-.42, .42]) {
+    const w = new T.Group(); w.position.set(0, .12, z);
+    const t = new T.Mesh(new T.CylinderGeometry(.12, .12, .07, 16), dark); t.rotation.z = Math.PI / 2; w.add(t);
+    const hub = new T.Mesh(new T.CylinderGeometry(.06, .06, .075, 10), steel); hub.rotation.z = Math.PI / 2; w.add(hub);
+    g.add(w); wheels.push(w);
+  }
+  const deck = new T.Mesh(new T.BoxGeometry(.17, .06, .74), body); deck.position.set(0, .17, .02); g.add(deck);
+  const grip = new T.Mesh(new T.BoxGeometry(.16, .012, .6), dark); grip.position.set(0, .205, .04); g.add(grip);
+  const stem = new T.Mesh(new T.CylinderGeometry(.028, .028, 1.02, 10), body); stem.position.set(0, .66, -.46); stem.rotation.x = -.12; g.add(stem);
+  const bar = new T.Mesh(new T.CylinderGeometry(.018, .018, .52, 8), steel); bar.rotation.z = Math.PI / 2; bar.position.set(0, 1.15, -.52); g.add(bar);
+  for (const s of [-1, 1]) { const h = new T.Mesh(new T.CylinderGeometry(.024, .024, .1, 8), dark); h.rotation.z = Math.PI / 2; h.position.set(s * .24, 1.15, -.52); g.add(h); }
+  const lamp = new T.Mesh(new T.CylinderGeometry(.035, .035, .03, 12), new T.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff0c0, emissiveIntensity: .6 }));
+  lamp.rotation.x = Math.PI / 2; lamp.position.set(0, 1.05, -.56); g.add(lamp);
+  const screen = new T.Mesh(new T.BoxGeometry(.08, .01, .06), new T.MeshStandardMaterial({ color: 0x223344, emissive: 0x3a9bd8, emissiveIntensity: .5 })); screen.position.set(0, 1.165, -.5); g.add(screen);
+  const rear = new T.Mesh(new T.BoxGeometry(.1, .03, .2), body); rear.position.set(0, .25, .46); g.add(rear);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return { group: g, wheels, radius: .12 };
+}
+
+function stationSign() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = '#1f3b34'; x.fillRect(0, 0, 256, 128);
+  x.fillStyle = '#7fd1a6'; x.fillRect(0, 0, 256, 10);
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '700 30px Arial'; x.fillText('KİRALIK', 128, 52);
+  x.font = '600 22px Arial'; x.fillText('Bisiklet · Scooter', 128, 84);
+  x.fillStyle = '#7fd1a6'; x.font = '800 24px Arial'; x.fillText(FEE + ' ₺ / kullanım', 128, 114);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
+  const g = new T.Group();
+  const post = new T.Mesh(new T.CylinderGeometry(.04, .04, 2.2, 8), new T.MeshStandardMaterial({ color: 0x5c6266, metalness: .6, roughness: .4 }));
+  post.position.y = 1.1; g.add(post);
+  const m = new T.MeshStandardMaterial({ map: t, roughness: .5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .15 });
+  const panel = new T.Mesh(new T.BoxGeometry(.8, .4, .03), [m, m, m, m, m, m]); panel.position.y = 2.1; g.add(panel);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+export function createRentals({ scene, world, stops, getPlayer, isActive, toast, thirdPerson = () => false }) {
+  const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
+  const btn = document.createElement('button'); btn.id = 'rent-call'; btn.type = 'button'; btn.hidden = true;
+  document.body.append(btn);
+
+  const vehicles = [];
+  const colors = { bisiklet: [0x2e7d5b, 0xd8d4c8, 0x2c5d8a], scooter: [0x1d1f22, 0x3f8f6a, 0xe6e2d6] };
+  function spawn(kind, x, z, yaw, n) {
+    const m = kind === 'bisiklet' ? bikeModel(colors[kind][n % 3]) : scooterModel(colors[kind][n % 3]);
+    const v = { kind, ...m, x, z, yaw, lean: 0 };
+    v.group.position.set(x, world.heightAt(x, z), z); v.group.rotation.y = yaw;
+    scene.add(v.group); vehicles.push(v);
+    return v;
+  }
+  // İstasyon: durağın 4-16 m çevresinde dört aracın da sığdığı yürünebilir bir şerit aranır.
+  const stations = [];
+  let n = 0;
+  for (const id of STATION_STOPS) {
+    const st = stops.find(s => s.id === id); if (!st) continue;
+    const [sx, , sz] = st.position;
+    let found = null;
+    for (let r = 4; r <= 16 && !found; r += 2) for (let k = 0; k < 16 && !found; k++) {
+      const a = k / 16 * Math.PI * 2 + r, x = sx + Math.cos(a) * r, z = sz + Math.sin(a) * r;
+      const dx = Math.cos(a + Math.PI / 2), dz = Math.sin(a + Math.PI / 2); // şerit yönü
+      let ok = true;
+      for (let j = -1; j <= 5 && ok; j++) for (const s of [-1.2, 1.2]) if (!world.canWalk(x + dx * j * 1.1 + Math.cos(a) * s, z + dz * j * 1.1 + Math.sin(a) * s)) { ok = false; break; }
+      if (ok) found = { x, z, dx, dz, a };
+    }
+    if (!found) continue;
+    // Araçlar şeride dik, yan yana; burunları duraktan dışarı bakar.
+    const { x, z, dx, dz, a } = found, yaw = Math.atan2(-Math.cos(a), -Math.sin(a));
+    const sign = stationSign(); sign.position.set(x, world.heightAt(x, z), z); sign.rotation.y = yaw; scene.add(sign);
+    ['bisiklet', 'bisiklet', 'scooter', 'scooter'].forEach((kind, j) => {
+      const px = x + dx * (j + 1) * 1.1, pz = z + dz * (j + 1) * 1.1;
+      spawn(kind, px, pz, yaw, n++);
+    });
+    stations.push({ id, x, z });
+  }
+
+  let ride = null, near = null, last = null;
+  // ---------------------------------------------------------------- Sahil Zaman Parkuru (İskele -> Bostanlı)
+  const CHECKPOINTS = [
+    [-20, 40], [-95, 138], [-320, 310], [-610, 485],
+    [-830, 622], [-1150, 520], [-1418, 449], [-2000, 318]
+  ];
+  const RECORD_KEY = 'karsiyaka-bisiklet-rekor-v1';
+  let bestTime = 0;
+  try { bestTime = Number(localStorage.getItem(RECORD_KEY)) || 0; } catch { }
+
+  const gateGroup = new T.Group();
+  const gateMat = new T.MeshBasicMaterial({ color: 0x5be38c, transparent: true, opacity: .6, side: T.DoubleSide });
+  const gateRing = new T.Mesh(new T.TorusGeometry(3.2, .14, 8, 28), gateMat);
+  gateRing.position.y = 2.6;
+  const gateBeam = new T.Mesh(new T.CylinderGeometry(3.1, 3.1, 8, 24, 1, true), new T.MeshBasicMaterial({ color: 0x7fd1a6, transparent: true, opacity: .16, side: T.DoubleSide, depthWrite: false }));
+  gateBeam.position.y = 4;
+  gateGroup.add(gateRing, gateBeam);
+  gateGroup.visible = false;
+  scene.add(gateGroup);
+
+  const raceHud = document.createElement('div');
+  raceHud.style.cssText = 'position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:22;padding:8px 16px;border-radius:14px;background:rgba(20,44,34,.9);color:#f5f3e6;font:600 13px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);display:flex;gap:12px;align-items:center';
+  raceHud.hidden = true;
+  document.body.append(raceHud);
+
+  const raceStartBtn = document.createElement('button');
+  raceStartBtn.type = 'button';
+  raceStartBtn.style.cssText = 'position:fixed;left:50%;bottom:132px;transform:translateX(-50%);z-index:21;padding:8px 14px;border:0;border-radius:99px;background:#1f3b34;color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25)';
+  raceStartBtn.textContent = '🏁 Sahil Zaman Yarışı Başlat (G)';
+  raceStartBtn.hidden = true;
+  document.body.append(raceStartBtn);
+
+  let race = null; // { idx, t, hits }
+  function startRace() {
+    if (!ride || race) return;
+    race = { idx: 0, t: 0, hits: 0 };
+    const [gx, gz] = CHECKPOINTS[0];
+    gateGroup.position.set(gx, world.heightAt(gx, gz), gz);
+    gateGroup.visible = true;
+    raceStartBtn.hidden = true;
+    raceHud.hidden = false;
+    sfx.snap?.(.4);
+    toast('🏁 Sahil Zaman Yarışı başladı! Yeşil kapılardan geç!');
+  }
+  function stopRace(msg) {
+    if (!race) return;
+    race = null;
+    gateGroup.visible = false;
+    raceHud.hidden = true;
+    if (msg) toast(msg);
+  }
+  raceStartBtn.onclick = startRace;
+  function mount(v) {
+    const k = KINDS[v.kind];
+    if (!wallet.spend(FEE, k.name + ' kiralama')) { toast(k.name + ' için bakiye yetersiz (' + tl(FEE) + ').'); return; }
+    ride = v; last = null;
+    toast(k.name + ' kiralandı · ' + tl(FEE) + '. İnmek için C.');
+  }
+  function dismount() {
+    if (!ride) return;
+    if (race) stopRace('Araçtan indin, zaman yarışı iptal edildi.');
+    raceStartBtn.hidden = true;
+    const v = ride, p = getPlayer();
+    ride = null;
+    // Aracı oyuncunun sağına bırak (yürünebilir değilse olduğu yerde).
+    const yaw = v.yaw, rx = Math.cos(yaw) * .7, rz = -Math.sin(yaw) * .7;
+    const x = world.canWalk(p.x + rx, p.z + rz) ? p.x + rx : p.x, z = world.canWalk(p.x + rx, p.z + rz) ? p.z + rz : p.z;
+    v.x = x; v.z = z; v.lean = 0;
+    v.group.position.set(x, world.heightAt(x, z), z); v.group.rotation.set(0, yaw, 0);
+    toast(KINDS[v.kind].name + ' bırakıldı.');
+  }
+  function toggle() {
+    if (ride) { dismount(); return; }
+    if (near && isActive()) mount(near);
+  }
+  btn.onclick = toggle;
+  window.addEventListener('keydown', e => {
+    if (race && e.code === 'Escape' && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); stopRace('Zaman yarışı iptal edildi.'); return; }
+    if (ride && !race && e.code === 'KeyG' && !e.repeat && isActive()) { e.preventDefault(); e.stopImmediatePropagation(); startRace(); return; }
+    if (ride && e.code === 'Space' && !e.repeat && isActive()) { e.preventDefault(); e.stopImmediatePropagation(); sfx.bell?.(); return; }
+    if (e.code !== 'KeyC' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!ride && !(near && isActive())) return;
+    e.preventDefault(); toggle();
+  });
+
+  function update(dt, yaw) {
+    const p = getPlayer();
+    if (ride) {
+      const v = ride;
+      // Taksi, vapur ya da durağa ışınlanma: araç son konumunda kalır.
+      if (last && Math.hypot(p.x - last[0], p.z - last[1]) > 25) {
+        const [lx, lz] = last; ride = null;
+        v.x = lx; v.z = lz; v.group.position.set(lx, world.heightAt(lx, lz), lz); v.group.rotation.set(0, v.yaw, 0);
+        toast(KINDS[v.kind].name + ' bırakıldı.');
+      }
+
+      if (ride) {
+        const moved = last ? Math.hypot(p.x - last[0], p.z - last[1]) : 0;
+        const turn = Math.atan2(Math.sin(yaw - v.yaw), Math.cos(yaw - v.yaw));
+        v.yaw = yaw;
+        const sp = moved / Math.max(dt, 1e-3);
+        v.lean += (T.MathUtils.clamp(-turn / Math.max(dt, 1e-3) * .05 * Math.min(1, sp / 8), -.35, .35) - v.lean) * Math.min(1, dt * 6);
+        // Araç oyuncunun biraz önünde: gidon, aşağı bakınca görünür.
+        const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+        // 3. şahısta sele karakterin altına gelir; 1. şahısta gidon görünsün diye öne alınır.
+        const off = thirdPerson() ? (v.kind === 'bisiklet' ? .16 : 0) : .25;
+        v.x = p.x + fx * off; v.z = p.z + fz * off;
+        v.group.position.set(v.x, world.heightAt(v.x, v.z), v.z);
+        v.group.rotation.set(0, yaw, 0); v.group.rotateZ(v.lean);
+        for (const w of v.wheels) w.rotation.x -= moved / v.radius;
+        last = [p.x, p.z];
+      }
+      btn.innerHTML = `<span class="rent-tag">${KINDS[v.kind].name.toLocaleUpperCase('tr')}</span> İn <kbd>C</kbd>`;
+      btn.hidden = false;
+      raceStartBtn.hidden = !!race || !isActive();
+      if (race) {
+        race.t += dt;
+        const [gx, gz] = CHECKPOINTS[race.idx];
+        gateGroup.rotation.y += dt * 1.4;
+        if (Math.hypot(p.x - gx, p.z - gz) < 6.5) {
+          sfx.coin?.(.3);
+          race.idx++;
+          if (race.idx >= CHECKPOINTS.length) {
+            const total = race.t, clean = race.hits === 0;
+            const isRec = !bestTime || total < bestTime;
+            if (isRec) { bestTime = total; try { localStorage.setItem(RECORD_KEY, String(bestTime)); } catch { } }
+            const money = 250 + (clean ? 150 : 0) + (isRec ? 100 : 0);
+            const fPts = 80 + (clean ? 40 : 0);
+            wallet.add(money, 'Sahil Zaman Yarışı');
+            fame.add(fPts, 'Sahil Zaman Yarışı');
+            sfx.coin?.(.6);
+            stopRace(`🏁 Parkur bitti! Süre: ${total.toFixed(1)} sn${isRec ? ' (YENİ REKOR!)' : ''}${clean ? ' · Temiz Sürüş!' : ''} (+${tl(money)}, +${fPts} Ün)`);
+          } else {
+            const [nx, nz] = CHECKPOINTS[race.idx];
+            gateGroup.position.set(nx, world.heightAt(nx, nz), nz);
+            toast(`Kapı ${race.idx} / ${CHECKPOINTS.length} geçildi!`);
+          }
+        }
+        if (race) {
+          const [cx, cz] = CHECKPOINTS[race.idx];
+          const distM = Math.round(Math.hypot(cx - p.x, cz - p.z));
+          raceHud.textContent = `🏁 ${race.t.toFixed(1)} sn · Kapı ${race.idx + 1}/${CHECKPOINTS.length} (${distM} m) · Çarpma: ${race.hits}` + (bestTime ? ` · Rekor: ${bestTime.toFixed(1)} sn` : '');
+        }
+      }
+      return;
+    }
+    raceStartBtn.hidden = true;
+    if (race) stopRace();
+    near = null;
+    if (isActive()) {
+      let best = 2.4;
+      for (const v of vehicles) { const d = Math.hypot(v.x - p.x, v.z - p.z); if (d < best) { best = d; near = v; } }
+    }
+    if (near) {
+      const k = KINDS[near.kind];
+      btn.innerHTML = `<span class="rent-tag">${tl(FEE)}</span> ${k.verb} <kbd>C</kbd>`;
+      btn.disabled = !wallet.can(FEE);
+    }
+    btn.hidden = !near;
+  }
+
+  return {
+    update, toggle,
+    get riding() { return !!ride; },
+    get speed() { return ride ? KINDS[ride.kind].speed : null; },
+    get kind() { return ride?.kind || null; },
+    recordCollision() { if (race) race.hits++; },
+    stations, vehicles,
+  };
+}

@@ -15,6 +15,11 @@ export function mafiaGame({shoreBackdrop,person,txt,rr},random=Math.random){
   return {
     title:'Midye mafyası',sub:'Sahil · Üç kişi peşinde!',
     hint:'W / S veya ↑ / ↓ ile şerit değiştir ya da yola dokun. Yeşil geçitlerden kaç. Yakalanırsan cüzdan sıfırlanır.',
+    // Otomatik oyuncu: sıradaki geçidin açık şeridine geçer.
+    bot(inp){
+      const gate=gates[passed];if(!gate||gate.x-(scroll+runnerX)>520)return;
+      if(gate.safe<lane)inp.hit.add('KeyW');else if(gate.safe>lane)inp.hit.add('KeyS');
+    },
     update(dt,inp){
       if(inp.hit.has('KeyW')||inp.hit.has('ArrowUp'))lane=Math.max(0,lane-1);
       if(inp.hit.has('KeyS')||inp.hit.has('ArrowDown'))lane=Math.min(2,lane+1);

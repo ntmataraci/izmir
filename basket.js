@@ -134,10 +134,94 @@ export function addCourt(scene) {
   return { blocked, rival, nets, ballTexture };
 }
 
+// Sahil parklarındaki basketbol sahaları (Bostanlı Sahil ve Alaybey Sahil OSM pitch alanları).
+export function addCoastalCourts(scene) {
+  const specs = [
+    { name: 'Bostanlı Sahil Basket Sahası', c0: [-1121.3, 154.15], dir: [24.0, 5.3], hl: 11.8, hw: 7.4, gate: [-2.0, 2.0] },
+    { name: 'Alaybey Sahil Basket Sahası', c0: [515.0, -332.0], dir: [8.4, -71.7], hl: 12.2, hw: 7.2, gate: [-2.0, 2.0] },
+  ];
+  const colliders = [];
+  const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: .8, ...o });
+  const floorTex = courtTexture(), fenceTex = fenceTexture(), bTex = ballTexture();
+  const brick = std(0x8a3e2e, { roughness: .95 }), green = std(0x1f5a3c, { roughness: .6, metalness: .3 });
+  const poleMat = std(0xc9ccc9, { metalness: .5 }), white = std(0xf2f2ee), orange = std(0xe0571d, { roughness: .4, metalness: .4 });
+  const boardMat = new T.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: .55, roughness: .2 });
+  const fenceMat = new T.MeshStandardMaterial({ map: fenceTex, transparent: true, alphaTest: .4, side: T.DoubleSide, roughness: .6 });
+  const wireMat = new T.MeshBasicMaterial({ color: 0xffffff, wireframe: true });
+
+  for (const sp of specs) {
+    const group = new T.Group(); group.name = sp.name; scene.add(group);
+    const L = Math.hypot(sp.dir[0], sp.dir[1]) || 1;
+    const u = [sp.dir[0] / L, sp.dir[1] / L], n = [-u[1], u[0]];
+    const yawU = Math.atan2(u[0], u[1]);
+    const pt = (uu, vv) => [sp.c0[0] + u[0] * uu + n[0] * vv, sp.c0[1] + u[1] * uu + n[1] * vv];
+    const box = (mat, uu, y, vv, w, h, d, yaw = yawU) => {
+      const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat); const [x, z] = pt(uu, vv);
+      m.position.set(x, y, z); m.rotation.y = yaw; m.castShadow = m.receiveShadow = true; group.add(m); return m;
+    };
+    const cyl = (mat, uu, y, vv, r, h) => {
+      const m = new T.Mesh(new T.CylinderGeometry(r, r, h, 10), mat); const [x, z] = pt(uu, vv);
+      m.position.set(x, y, z); m.castShadow = true; group.add(m); return m;
+    };
+    const floor = new T.Mesh(new T.PlaneGeometry(2 * sp.hl, 2 * sp.hw), new T.MeshStandardMaterial({ map: floorTex, roughness: .9 }));
+    floor.rotation.set(-Math.PI / 2, 0, 0, 'YXZ'); floor.rotation.y = Math.atan2(-u[1], u[0]);
+    floor.position.set(sp.c0[0], .06, sp.c0[1]); floor.receiveShadow = true; group.add(floor);
+
+    const sides = [[[-sp.hl, -sp.hw], [sp.hl, -sp.hw]], [[sp.hl, -sp.hw], [sp.hl, sp.hw]], [[sp.hl, sp.hw], [-sp.hl, sp.hw]], [[-sp.hl, sp.hw], [-sp.hl, -sp.hw]]];
+    for (const [[ua, va], [ub, vb]] of sides) {
+      const along = ua !== ub;
+      const segs = along ? (va === sp.hw ? [[ua, sp.gate[1]], [sp.gate[0], ub]] : [[ua, ub]]) : [[va, vb]];
+      for (const [a, b] of segs) {
+        const len = Math.abs(b - a), mu = along ? (a + b) / 2 : ua, mv = along ? va : (a + b) / 2;
+        const yaw = along ? yawU + Math.PI / 2 : yawU;
+        box(brick, mu, .33, mv, len + .2, .6, .22, yaw);
+        const fMat = fenceMat.clone(); fMat.map = fenceTex.clone(); fMat.map.needsUpdate = true; fMat.map.repeat.set(len / .09, 3 / .09);
+        const panel = new T.Mesh(new T.PlaneGeometry(len, 3), fMat);
+        const [x, z] = pt(mu, mv); panel.position.set(x, 2.1, z); panel.rotation.y = yaw; group.add(panel);
+        box(green, mu, 3.62, mv, len, .05, .05, yaw); box(green, mu, .62, mv, len, .05, .05, yaw);
+        for (let k = 0; k <= Math.ceil(len / 2.8); k++) {
+          const t = a + (b - a) * k / Math.ceil(len / 2.8);
+          cyl(green, along ? t : ua, 1.85, along ? va : t, .035, 3.7);
+        }
+      }
+    }
+    for (const s of [-1, 1]) {
+      cyl(poleMat, s * (sp.hl - .35), 1.7, 0, .075, 3.4);
+      box(poleMat, s * (sp.hl - .85), 3.35, 0, .1, .1, 1.05);
+      const b = box(boardMat, s * (sp.hl - 1.3), 3.45, 0, 1.8, 1.05, .04); b.castShadow = false;
+      box(white, s * (sp.hl - 1.3 - s * .03), 3.3, 0, .62, .48, .02).material = wireMat;
+      const ring = new T.Mesh(new T.TorusGeometry(RIM_R, .012, 8, 24), orange); ring.rotation.x = Math.PI / 2;
+      const [rx, rz] = pt(s * (sp.hl - 1.7), 0); ring.position.set(rx, RIM_Y, rz); group.add(ring);
+    }
+    // Projektör direği ve saha içi basketbol topu
+    cyl(std(0x9a9e9c, { metalness: .5 }), -1.5, 4.5, sp.hw + .6, .08, 9);
+    box(std(0x2b2e30), -1.5, 9, sp.hw + .2, .7, .35, .25);
+    const ball = new T.Mesh(new T.SphereGeometry(BALL_R, 16, 12), new T.MeshStandardMaterial({ map: bTex, roughness: .7 }));
+    const [bx, bz] = pt(2.2, 1.4); ball.position.set(bx, .06 + BALL_R, bz); ball.castShadow = true; group.add(ball);
+
+    colliders.push({ c0: sp.c0, u, n, hl: sp.hl, hw: sp.hw, gate: sp.gate });
+  }
+
+  return {
+    blocked(x, z) {
+      for (const c of colliders) {
+        const dx = x - c.c0[0], dz = z - c.c0[1];
+        const uu = dx * c.u[0] + dz * c.u[1], vv = dx * c.n[0] + dz * c.n[1];
+        if (Math.abs(uu) > c.hl + .45 || Math.abs(vv) > c.hw + .45) continue;
+        const onU = Math.abs(Math.abs(uu) - c.hl) < .32 && Math.abs(vv) < c.hw + .32;
+        const onV = Math.abs(Math.abs(vv) - c.hw) < .32 && Math.abs(uu) < c.hl + .32 && !(vv > 0 && uu > c.gate[0] && uu < c.gate[1]);
+        const pole = Math.abs(Math.abs(uu) - (c.hl - .35)) < .3 && Math.abs(vv) < .3;
+        if (onU || onV || pole) return true;
+      }
+      return false;
+    }
+  };
+}
+
 // ---------------------------------------------------------------- düello
 function el(tag, cls, parent, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; parent?.appendChild(e); return e; }
 
-export function createFreeThrow({ scene, camera, court, getPlayer, setPose, toast, isActive }) {
+export function createFreeThrow({ scene, camera, court, getPlayer, setPose, toast, isActive, onWin = () => {} }) {
   const ui = el('div', 'bb-ui', document.body);
   const prompt = el('div', 'bb-prompt', ui); prompt.hidden = true;
   const board = el('div', 'bb-board', ui); board.hidden = true;
@@ -197,7 +281,7 @@ export function createFreeThrow({ scene, camera, court, getPlayer, setPose, toas
     const a = score.me.filter(Boolean).length, b = score.rival.filter(Boolean).length;
     // Çekilmek de kayıp sayılır.
     const won = !text && a > b;
-    if (won) { wallet.add(STAKE, 'basket'); sfx.coin(); }
+    if (won) { wallet.add(STAKE, 'basket'); sfx.coin(); onWin(); }
     else { wallet.add(-Math.min(STAKE, wallet.balance), 'basket'); sfx.lose(); }
     show((text || (won ? `Kazandın! ${a} – ${b}` : `Rakip kazandı. ${a} – ${b}`)) + (won ? `  +${tl(STAKE)}` : `  −${tl(STAKE)}`), won ? 'win' : 'lose');
   }

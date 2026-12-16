@@ -570,14 +570,58 @@ export function addLandmarks({ scene, textSign, flag, lowPower = false }) {
     let roll = null;
     const hud = document.createElement('div');
     hud.className = 'zar-hud';
-    hud.innerHTML = '<div class="zar-baslik">Kule Sakinleri · masaya hoş geldin</div><div class="zar-dugmeler"><button data-zar="d20">d20 at <span class="tus">R</span></button><button data-zar="d10">d10 at <span class="tus">F</span></button></div><div class="zar-sonuc" aria-live="polite">Zarını at, zindan ustası bekliyor.</div>';
-    Object.assign(hud.style, { position: 'fixed', left: '50%', top: '84px', transform: 'translateX(-50%)', zIndex: 40, background: 'rgba(32,24,20,.86)', color: '#f6ead0', padding: '10px 14px', borderRadius: '14px', font: '14px/1.35 system-ui, sans-serif', textAlign: 'center', display: 'none', boxShadow: '0 6px 22px rgba(0,0,0,.35)', maxWidth: '92vw' });
+    hud.innerHTML = '<div class="zar-baslik">Kule Sakinleri · masaya hoş geldin</div><div class="zar-dugmeler"><button data-zar="d20">d20 at <span class="tus">R</span></button><button data-zar="d10">d10 at <span class="tus">F</span></button><button data-zar="quest" style="background:#1c5d47">⚔ Senaryo Oyna</button></div><div class="zar-story" hidden style="margin-top:8px;padding:8px 10px;background:rgba(0,0,0,.35);border-radius:10px;max-width:440px;font-size:13px;line-height:1.45"></div><div class="zar-sonuc" aria-live="polite">Zarını at, zindan ustası bekliyor.</div>';
+    Object.assign(hud.style, { position: 'fixed', left: '50%', top: '84px', transform: 'translateX(-50%)', zIndex: 40, background: 'rgba(32,24,20,.88)', color: '#f6ead0', padding: '10px 14px', borderRadius: '14px', font: '14px/1.35 system-ui, sans-serif', textAlign: 'center', display: 'none', boxShadow: '0 6px 22px rgba(0,0,0,.35)', maxWidth: '92vw' });
     document.body.appendChild(hud);
     const style = document.createElement('style');
-    style.textContent = '.zar-hud .zar-baslik{font-weight:700;letter-spacing:.04em;margin-bottom:6px;color:#f2c14e}.zar-hud .zar-dugmeler{display:flex;gap:8px;justify-content:center}.zar-hud button{background:#7a2318;color:#fff6e3;border:0;border-radius:9px;padding:7px 12px;font:700 14px system-ui,sans-serif;cursor:pointer}.zar-hud button:hover{background:#9b2f20}.zar-hud .tus{display:inline-block;background:rgba(255,255,255,.2);border-radius:4px;padding:0 5px;margin-left:5px;font-size:12px;line-height:18px}.zar-hud .zar-sonuc{margin-top:7px;min-height:1.3em}.zar-hud .zar-sonuc b{font-size:20px;color:#f2c14e}';
+    style.textContent = '.zar-hud .zar-baslik{font-weight:700;letter-spacing:.04em;margin-bottom:6px;color:#f2c14e}.zar-hud .zar-dugmeler{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.zar-hud button{background:#7a2318;color:#fff6e3;border:0;border-radius:9px;padding:7px 12px;font:700 13px system-ui,sans-serif;cursor:pointer}.zar-hud button:hover{background:#9b2f20}.zar-hud .tus{display:inline-block;background:rgba(255,255,255,.2);border-radius:4px;padding:0 5px;margin-left:5px;font-size:12px;line-height:18px}.zar-hud .zar-sonuc{margin-top:7px;min-height:1.3em}.zar-hud .zar-sonuc b{font-size:20px;color:#f2c14e}.zar-choices{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px}';
     document.head.appendChild(style);
-    const sonuc = hud.querySelector('.zar-sonuc');
-    hud.querySelectorAll('button').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); at(b.dataset.zar); b.blur(); }));
+    const sonuc = hud.querySelector('.zar-sonuc'), storyBox = hud.querySelector('.zar-story');
+    const SCENES = [
+      { title: '1/4 · Sisli Körfez İskelesi', text: 'Gece yarısı Karşıyaka İskelesi’nde yeşil bir fener yanıyor. Eski kayıkçı fısıldıyor: “Fenerin sırrı açıkta...”',
+        opts: [{ label: 'Kayıkçıyı ikna et (d20 ≥ 10)', die: 'd20', dc: 10 }, { label: 'Gizlice sandala atla (d20 ≥ 12)', die: 'd20', dc: 12 }] },
+      { title: '2/4 · Batık Fenerin Kapısı', text: 'Sislerin içinden taş bir deniz feneri yükseliyor. Demir kapı paslı bir zincirle mühürlenmiş.',
+        opts: [{ label: 'Zinciri kır (d10 ≥ 5)', die: 'd10', dc: 5 }, { label: 'Rünleri çöz (d20 ≥ 11)', die: 'd20', dc: 11 }] },
+      { title: '3/4 · Hayalet Kaptan', text: 'Fener odasında eski bir kaptanın gölgesi beliriyor: “Körfezin haritasını kimseye vermem!”',
+        opts: [{ label: 'Kılıcını çek! (d10 ≥ 6)', die: 'd10', dc: 6 }, { label: 'Barışçıl pazarlık (d20 ≥ 12)', die: 'd20', dc: 12 }] },
+      { title: '4/4 · Körfezin Hazinesi', text: 'Son mühür açılıyor! Parlayan bir deniz haritası ve antik zar kutusu masanın ortasında.',
+        opts: [{ label: 'Hazineyi al ve dön! (d20)', die: 'd20', dc: 1 }] }
+    ];
+    let questIdx = -1, questScore = 0, rollCb = null;
+    function renderStory() {
+      if (questIdx < 0) { storyBox.hidden = true; return; }
+      const sc = SCENES[questIdx];
+      storyBox.hidden = false;
+      storyBox.innerHTML = `<div style="color:#ffd34d;font-weight:700;margin-bottom:4px">${sc.title}</div><div>${sc.text}</div><div class="zar-choices"></div>`;
+      const ch = storyBox.querySelector('.zar-choices');
+      sc.opts.forEach(o => {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = o.label;
+        b.onclick = e => {
+          e.stopPropagation();
+          if (roll && !roll.done) return;
+          for (const x of ch.children) x.disabled = true;
+          at(o.die, res => {
+            const ok = res >= o.dc;
+            if (ok) questScore++;
+            if (questIdx >= SCENES.length - 1) {
+              questIdx = -1; storyBox.hidden = true;
+              window.dispatchEvent(new CustomEvent('ksk-frp-complete', { detail: { score: questScore } }));
+              sonuc.innerHTML = `<b>Macera Bitti!</b> (${questScore}/4 başarı) · +120 Ün & FRP Zar Seti kazanıldı!`;
+            } else {
+              questIdx++;
+              setTimeout(renderStory, 900);
+            }
+          });
+        };
+        ch.append(b);
+      });
+    }
+    hud.querySelectorAll('button').forEach(b => b.addEventListener('click', e => {
+      e.stopPropagation();
+      if (b.dataset.zar === 'quest') { questIdx = 0; questScore = 0; renderStory(); sonuc.textContent = 'Zindan Ustası: “Seçimini yap!”'; }
+      else at(b.dataset.zar);
+      b.blur();
+    }));
     let inside = false, lastCam = null;
     document.addEventListener('keydown', e => {
       if (!inside || e.repeat || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
@@ -587,8 +631,9 @@ export function addLandmarks({ scene, textSign, flag, lowPower = false }) {
       d20: { 20: 'KRİTİK! Ejderhanın pulları çatladı, masa ayakta!', 1: 'Kritik başarısızlık… Kılıcın elinden kayıp kuyuya düştü.', hi: 'Güzel atış! Zindan ustası not alıyor.', lo: 'Hmm… goblin sırıtıyor.' },
       d10: { 10: 'Tam hasar! Maksimum.', 1: 'Sıyırdı geçti.', hi: 'Sağlam vuruş.', lo: 'Zayıf ama yeter.' },
     };
-    function at(type) {
+    function at(type, cb = null) {
       if (!lastCam) return;
+      rollCb = cb;
       const die = dice[type], n = die.sides, result = 1 + Math.floor(Math.random() * n);
       const fwd = new T.Vector3(); lastCam.getWorldDirection(fwd);
       const p0 = lastCam.position.clone().addScaledVector(fwd, .55); p0.y -= .35;
@@ -614,6 +659,7 @@ export function addLandmarks({ scene, textSign, flag, lowPower = false }) {
         r.done = true; m.position.copy(r.p1); m.quaternion.copy(r.qEnd);
         const sz = sozler[r.type], line = sz[r.result] || (r.result > r.die.sides / 2 ? sz.hi : sz.lo);
         sonuc.innerHTML = r.type + ': <b>' + r.result + '</b> — ' + line;
+        if (rollCb) { const fn = rollCb; rollCb = null; fn(r.result); }
       }
     }
     const _a = new T.Vector3(), _b = new T.Vector3(), _q = new T.Quaternion(), _p = new T.Quaternion(), _w = new T.Quaternion();

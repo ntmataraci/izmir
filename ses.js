@@ -136,5 +136,66 @@ export const sfx = {
   lose(v = 1) {
     const a = ac(); if (!a) return; const t = a.currentTime;
     tone(a, 392, t, .2 * v, .25, 'triangle'); tone(a, 294, t + .22, .2 * v, .45, 'triangle');
+  },
+  // Kedi mırlaması: yumuşak düşük titreşim.
+  purr(v = 1) {
+    const a = ac(); if (!a) return; const t = a.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const o = a.createOscillator(), g = env(a, t + i * .36, .08 * v, .32, .08);
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(28 + (i % 2) * 3, t + i * .36);
+      const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 180;
+      o.connect(lp).connect(g); o.start(t + i * .36); o.stop(t + i * .36 + .34);
+    }
+  },
+  // Köpek mutlu havlaması.
+  bark(v = 1) {
+    const a = ac(); if (!a) return; const t = a.currentTime;
+    for (const dt of [0, .18]) {
+      tone(a, 340, t + dt, .16 * v, .11, 'triangle', 190);
+      hiss(a, t + dt, .08 * v, .07, 'bandpass', 700, 1.5);
+    }
+  },
+  // Martı sesi.
+  gull(v = 1) {
+    const a = ac(); if (!a) return; const t = a.currentTime;
+    tone(a, 1450, t, .11 * v, .18, 'sine', 1950);
+    tone(a, 1850, t + .16, .1 * v, .24, 'sine', 1100);
+  },
+  // Yüzeye göre hafif ayak sesi ('stone' | 'wood' | 'grass' | 'indoor').
+  footstep(surface = 'stone', v = .35) {
+    const a = ac(); if (!a) return; const t = a.currentTime;
+    if (surface === 'grass') {
+      hiss(a, t, .14 * v, .07, 'bandpass', 1800, .9, 900);
+    } else if (surface === 'wood') {
+      tone(a, 130, t, .18 * v, .06, 'triangle', 75);
+      hiss(a, t, .12 * v, .04, 'bandpass', 900, 1.4);
+    } else if (surface === 'indoor') {
+      tone(a, 170, t, .12 * v, .045, 'sine', 95);
+      hiss(a, t, .08 * v, .03, 'highpass', 2200);
+    } else {
+      hiss(a, t, .14 * v, .04, 'bandpass', 1400, 1.2, 700);
+      tone(a, 110, t, .1 * v, .04, 'sine', 65);
+    }
+  },
+  // Bisiklet zili: "Çın çın!"
+  bell(v = .7) {
+    const a = ac(); if (!a) return; const t = a.currentTime;
+    for (const dt of [0, .14]) {
+      tone(a, 2450, t + dt, .14 * v, .32, 'sine');
+      tone(a, 3680, t + dt, .06 * v, .25, 'sine');
+    }
+  },
+  // Tramvay çanı: "Ding ding"
+  tramBell(v = .45) {
+    const a = ac(); if (!a) return; const t = a.currentTime;
+    for (const dt of [0, .24]) {
+      tone(a, 980, t + dt, .16 * v, .42, 'triangle');
+      tone(a, 1960, t + dt, .06 * v, .28, 'sine');
+    }
+  },
+  // İnce belli çay bardağı / kaşık sesi
+  teaGlass(v = .5) {
+    const a = ac(); if (!a) return; const t = a.currentTime;
+    for (let i = 0; i < 3; i++) tone(a, 3200 + (i % 2) * 280, t + i * .09, .08 * v, .12, 'sine');
   }
 };

@@ -58,16 +58,58 @@ function poseRig(root) {
     aim(elbow,hand,axis.multiplyScalar(distance).sub(first));
     aim(hand,bone(side+'HandMiddle1'),grip);
   }
-  function sit() {
+  function sit(hipsY=.557, style=0) {
     const hips=bone('Hips');
-    hips.position.set(0,.557,-.03);
+    hips.position.set(0,hipsY,-.03);
+    const ground=hipsY<.3;
+    const rock=hipsY>=.3&&hipsY<.45;
     for(const side of ['Left','Right']) {
       const thigh=bone(side+'UpLeg'), knee=bone(side+'Leg'), foot=bone(side+'Foot');
       const outward=side==='Left'?1:-1;
-      aim(thigh,knee,v(.13*outward,-.15,1));
-      aim(knee,foot,v(.05*outward,-1,.22));
-      aim(foot,bone(side+'ToeBase'),v(.17*outward,-.68,1));
-      arm(side,v(.17*outward,.722,.26),v(0,-.52,1));
+      if(!ground&&!rock) {
+        aim(thigh,knee,v(.13*outward,-.15,1));
+        aim(knee,foot,v(.05*outward,-1,.22));
+        aim(foot,bone(side+'ToeBase'),v(.17*outward,-.68,1));
+        arm(side,v(.17*outward,.722,.26),v(0,-.52,1));
+      } else if(rock) {
+        // Kayalık üstünde ayakları sarkıtarak veya bir diz bükülü oturma
+        if(style===1&&side==='Right') {
+          aim(thigh,knee,v(-.12,.48,.86));
+          aim(knee,foot,v(-.04,-.9,.44));
+          aim(foot,bone(side+'ToeBase'),v(-.08,-.2,1));
+          arm(side,v(-.15,.64,.31),v(0,-.55,1));
+        } else {
+          aim(thigh,knee,v(.18*outward,-.12,1));
+          aim(knee,foot,v(.06*outward,-.94,.34));
+          aim(foot,bone(side+'ToeBase'),v(.16*outward,-.45,1));
+          arm(side,v(.2*outward,.5,.22),v(0,-.55,1));
+        }
+      } else if(style===0) {
+        // Bağdaş / çim üzerinde rahat oturuş
+        aim(thigh,knee,v(.56*outward,.08,.82));
+        aim(knee,foot,v(-.76*outward,-.16,.62));
+        aim(foot,bone(side+'ToeBase'),v(.14*outward,-.18,1));
+        arm(side,v(.18*outward,.25,.25),v(0,-.5,1));
+      } else if(style===1) {
+        // Bacaklar öne uzatılmış oturuş
+        aim(thigh,knee,v(.16*outward,-.03,1));
+        aim(knee,foot,v(.07*outward,-.11,1));
+        aim(foot,bone(side+'ToeBase'),v(.18*outward,.58,.82));
+        arm(side,side==='Left'?v(.33,.06,-.11):v(-.18,.26,.25),side==='Left'?v(0,-1,-.2):v(0,-.5,1));
+      } else {
+        // Tek diz bükülü oturuş
+        if(side==='Right') {
+          aim(thigh,knee,v(-.14,.62,.78));
+          aim(knee,foot,v(-.05,-.86,.5));
+          aim(foot,bone(side+'ToeBase'),v(-.08,-.15,1));
+          arm(side,v(-.16,.43,.31),v(0,-.55,1));
+        } else {
+          aim(thigh,knee,v(.2,-.03,.98));
+          aim(knee,foot,v(.08,-.12,.99));
+          aim(foot,bone(side+'ToeBase'),v(.15,.5,.85));
+          arm(side,v(.32,.06,-.1),v(0,-1,-.2));
+        }
+      }
     }
   }
   return {bone,point,arm,sit};
@@ -93,16 +135,26 @@ function beverage(parent,beer) {
   return glass;
 }
 
-function seated(root,rig,drink,phase,atTable=false) {
-  rig.sit();
-  if (!drink) return;
+function seated(root,rig,drink,phase,atTable=false,onGrass=null,hipsY=null) {
+  const ground=onGrass!==null&&hipsY===null;
+  const rock=hipsY!==null&&hipsY<.45;
+  rig.sit(hipsY??(ground?.145:.557), onGrass??0);
+  const head=rig.bone('Head');
+  const headRest=head?head.rotation.y:0;
+  if (!drink) {
+    if(!ground&&!rock)return;
+    return time=>{
+      if(head)head.rotation.y=headRest+Math.sin(time*.55+phase)*.22;
+    };
+  }
   const beer=drink==='bira', glass=beverage(root,beer);
   const mouth=rig.point(root.getObjectByName('Bip01_MBottomLip'));
-  const rest=atTable?v(-.17,.844,.36):v(-.17,.8,.32);
+  const rest=rock?v(-.17,.58,.28):ground?v(-.17,.29,.27):atTable?v(-.17,.844,.36):v(-.17,.8,.32);
   const peanut=atTable?mesh(root,new T.SphereGeometry(.012,8,6),0xefbc75):null;
   const bowl=v(.126,.815,.429);
   const fingers=v(.16,.85,.29);
   return time=>{
+    if((ground||rock)&&head)head.rotation.y=headRest+Math.sin(time*.5+phase)*.2;
     const cycle=(time+phase)%12;
     const sip=T.MathUtils.smootherstep(cycle,2,3.6)*(1-T.MathUtils.smootherstep(cycle,4.8,6.5));
     glass.rotation.x=-sip*(beer?1.48:1.03);
@@ -121,6 +173,95 @@ function seated(root,rig,drink,phase,atTable=false) {
       peanut.position.copy(tip);
     }
   };
+}
+
+function blanketTexture(accent) {
+  const c=document.createElement('canvas'),g=c.getContext('2d');
+  c.width=c.height=256;
+  g.fillStyle='#e6dfd0';g.fillRect(0,0,256,256);
+  g.fillStyle=accent;
+  for(const y of [20,52,192,224])g.fillRect(0,y,256,12);
+  g.fillStyle='#2a4752';
+  for(const y of [38,210])g.fillRect(0,y,256,6);
+  g.fillStyle='rgba(40,35,30,.08)';
+  for(let x=0;x<256;x+=8)g.fillRect(x,0,2,256);
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;
+  return t;
+}
+
+function buildGuitar(root) {
+  const g=new T.Group();
+  const topWood=0xc67c3e, sideWood=0x6b391c, neckWood=0x3a2214, dark=0x1b1410, ivory=0xe8e0cf;
+  // Gövde (alt ve üst kavis)
+  const lower=mesh(g,new T.CylinderGeometry(.17,.17,.085,18),sideWood,-.08,-.03,0);
+  lower.rotation.x=Math.PI/2;
+  const lowerTop=mesh(g,new T.CylinderGeometry(.165,.165,.012,18),topWood,-.08,-.03,.04);
+  lowerTop.rotation.x=Math.PI/2;
+  const upper=mesh(g,new T.CylinderGeometry(.13,.13,.085,18),sideWood,.08,.04,0);
+  upper.rotation.x=Math.PI/2;
+  const upperTop=mesh(g,new T.CylinderGeometry(.125,.125,.012,18),topWood,.08,.04,.04);
+  upperTop.rotation.x=Math.PI/2;
+  // Ses deliği ve köprü
+  const hole=mesh(g,new T.CylinderGeometry(.048,.048,.015,16),dark,.02,.01,.045);
+  hole.rotation.x=Math.PI/2;
+  box(g,ivory,.02,.01,.048,.11,.11,.004);
+  box(g,dark,-.12,-.05,.049,.035,.09,.012);
+  // Sap, klavye ve burgular
+  const neck=new T.Group();
+  neck.position.set(.16,.075,.01);
+  neck.rotation.z=-.32;
+  box(neck,neckWood,.2,.0,0,.42,.042,.045);
+  box(neck,dark,.2,0,.024,.42,.038,.006);
+  box(neck,neckWood,.44,0,-.005,.1,.052,.025);
+  for(let i=0;i<3;i++)for(const s of [-1,1])box(neck,0xcad0d4,.42+i*.024,s*.032,-.005,.01,.014,.01);
+  g.add(neck);
+  // Teller
+  for(let s=-2;s<=2;s++)box(g,ivory,.05,.02+s*.006,.053,.36,.002,.002);
+  g.position.set(-.01,.69,.27);
+  g.rotation.set(-.12,-.18,.34);
+  root.add(g);
+  return g;
+}
+
+function guitarist(root,rig,phase=0) {
+  rig.sit(.38,1);
+  buildGuitar(root);
+  const head=rig.bone('Head');
+  const headRest=head?head.rotation.y:0;
+  return time=>{
+    const strum=Math.sin(time*7.2+phase);
+    const chord=Math.sin(time*.85+phase)*.04;
+    rig.arm('Left',v(.24+chord,.79+chord*.5,.24),v(-.3,.85,.45));
+    rig.arm('Right',v(-.04,.69+strum*.055,.32),v(-.55,-.35,.75));
+    if(head) {
+      head.rotation.y=headRest+Math.sin(time*.6+phase)*.15;
+      head.rotation.z=Math.sin(time*1.8+phase)*.06;
+    }
+  };
+}
+
+function grassGroupCamp(scene,x,z,yaw,accent) {
+  const g=new T.Group();
+  g.position.set(x,.036,z);g.rotation.y=yaw;g.visible=false;
+  const mat=new T.MeshStandardMaterial({map:blanketTexture(accent),roughness:.95});
+  const rug=new T.Mesh(new T.PlaneGeometry(2.35,2.05).rotateX(-Math.PI/2),mat);
+  rug.position.y=.006;rug.receiveShadow=true;g.add(rug);
+  // Sıcak ışıklı masa/piknik feneri ve merkezdeki içecek/çerez ikramı
+  const glowCanvas=document.createElement('canvas');glowCanvas.width=glowCanvas.height=128;
+  const gg=glowCanvas.getContext('2d');const gr=gg.createRadialGradient(64,64,2,64,64,62);
+  gr.addColorStop(0,'rgba(255,200,115,.55)');gr.addColorStop(.5,'rgba(255,175,85,.18)');gr.addColorStop(1,'rgba(255,160,70,0)');
+  gg.fillStyle=gr;gg.fillRect(0,0,128,128);
+  const pool=new T.Mesh(new T.PlaneGeometry(2.2,2.2).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:new T.CanvasTexture(glowCanvas),transparent:true,depthWrite:false}));
+  pool.position.y=.01;g.add(pool);
+  mesh(g,new T.CylinderGeometry(.065,.075,.035,12),0x2d3538,0,.025,0);
+  const lantern=new T.Mesh(new T.CylinderGeometry(.052,.052,.13,12),new T.MeshStandardMaterial({color:0xffe4b2,emissive:0xffbe66,emissiveIntensity:1.5,roughness:.25}));
+  lantern.position.set(0,.105,0);g.add(lantern);
+  mesh(g,new T.CylinderGeometry(.07,.07,.025,12),0x2d3538,0,.18,0);
+  mesh(g,new T.CylinderGeometry(.11,.08,.05,12),0xc95f3c,.22,.032,.14);
+  mesh(g,new T.CylinderGeometry(.032,.032,.17,10),0x36593b,-.24,.09,.18);
+  mesh(g,new T.CylinderGeometry(.032,.032,.17,10),0x5e310e,-.18,.09,-.21);
+  scene.add(g);
+  return g;
 }
 
 function fishingClothes(root,index,pattern) {
@@ -218,6 +359,17 @@ function amazon(root,rig,index) {
   mesh(root,cloth,bronze);
 }
 
+export const EVENING_SPOTS = {
+  guitar: { x: -150.63, z: 196.65 },
+  groups: [
+    { x: -157, z: 178 },
+    { x: -187, z: 229 },
+    { x: -281, z: 299 },
+    { x: 421, z: -128 },
+    { x: -150, z: 196 },
+  ],
+};
+
 export function createWaterfront(scene,assets,benches,lowPower,guests,diners=[],barSeats=[]) {
   const sites=[];
   const pattern=new T.TextureLoader().load('./models/assets/olta1.jpg');
@@ -259,6 +411,45 @@ export function createWaterfront(scene,assets,benches,lowPower,guests,diners=[],
     site.nightOnly=nightOnly;
     site.range=lowPower?14:26;
   });
+  // Akşam ve gece sahil çimlerinde piknik örtüsü üstünde oturan 3-4 kişilik gruplar (toplam 14 kişi).
+  const lawnGroups=[
+    {cx:-157,cz:178,yaw:.72,accent:'#b5493a',members:[
+      {model:0,r:1.05,ang:.2,style:0,drink:'bira'},
+      {model:1,r:1.12,ang:1.85,style:1,drink:null},
+      {model:3,r:1.08,ang:3.45,style:2,drink:'rakı'},
+      {model:4,r:1.1,ang:4.95,style:0,drink:'bira'},
+    ]},
+    {cx:-187,cz:229,yaw:.85,accent:'#316258',members:[
+      {model:5,r:1.06,ang:.4,style:2,drink:'bira'},
+      {model:2,r:1.12,ang:2.5,style:0,drink:null},
+      {model:0,r:1.05,ang:4.55,style:1,drink:'rakı'},
+    ]},
+    {cx:-281,cz:299,yaw:.68,accent:'#9b5b36',members:[
+      {model:3,r:1.08,ang:.15,style:1,drink:'bira'},
+      {model:4,r:1.1,ang:1.75,style:0,drink:'bira'},
+      {model:5,r:1.04,ang:3.3,style:2,drink:null},
+      {model:1,r:1.12,ang:4.85,style:0,drink:'rakı'},
+    ]},
+    {cx:421,cz:-128,yaw:-.52,accent:'#3d5678',members:[
+      {model:2,r:1.08,ang:.5,style:0,drink:'bira'},
+      {model:3,r:1.05,ang:2.65,style:1,drink:'rakı'},
+      {model:4,r:1.1,ang:4.7,style:2,drink:null},
+    ]},
+  ];
+  const camps=[];
+  lawnGroups.forEach((grp,gi)=>{
+    camps.push({cx:grp.cx,cz:grp.cz,group:grassGroupCamp(scene,grp.cx,grp.cz,grp.yaw,grp.accent)});
+    grp.members.forEach((m,mi)=>{
+      const a=grp.yaw+m.ang;
+      const px=grp.cx+Math.cos(a)*m.r, pz=grp.cz+Math.sin(a)*m.r;
+      const faceCenter=Math.atan2(grp.cx-px,grp.cz-pz);
+      add('Sahil çimlerinde oturan',m.model,px,.035,pz,faceCenter,
+        (root,rig)=>seated(root,rig,m.drink,gi*3.1+mi*2.35,false,m.style));
+      const site=sites.at(-1);
+      site.nightOnly=true;
+      site.range=lowPower?55:115;
+    });
+  });
   let coastIndex=0;
   // Oyuncunun oturabileceği boş bank yerleri (yüz bankın önüne bakar).
   const freeSeats=[];
@@ -275,8 +466,47 @@ export function createWaterfront(scene,assets,benches,lowPower,guests,diners=[],
         b.z-Math.sin(b.rotation)*offset,b.rotation,(root,rig)=>seated(root,rig,kind,(i*2.7+k*4.6)%12));
     });
   }
+  // Deniz kenarındaki kayalıkların üstünde oturan 4 kişilik grup (biri akustik gitar çalar; akşam ve gece görünür).
+  const rockPts=[
+    {s:17.4,off:1.65,top:.36,yaw:.88,model:1,guitar:true},
+    {s:15.2,off:1.95,top:.3,yaw:1.18,model:0,style:1,drink:'bira'},
+    {s:19.6,off:1.85,top:.32,yaw:.54,model:3,style:0,drink:'rakı'},
+    {s:21.3,off:1.45,top:.27,yaw:.32,model:4,style:1,drink:null},
+  ];
+  const rockPos=(s,off)=>[-163+.638*s+.77*off,209-.77*s+.638*off];
+  const rockMat=new T.MeshStandardMaterial({color:0x7e7a70,roughness:.94});
+  const rockGeo=new T.DodecahedronGeometry(1,1);
+  rockPts.forEach((rk,ri)=>{
+    const [rx,rz]=rockPos(rk.s,rk.off);
+    const boulder=new T.Mesh(rockGeo,rockMat);
+    boulder.position.set(rx,rk.top-.38,rz);
+    boulder.scale.set(1.05,.52,.98);
+    boulder.rotation.y=ri*1.1;
+    boulder.castShadow=boulder.receiveShadow=true;
+    scene.add(boulder);
+    add(rk.guitar?'Kayalıkta gitarist':'Kayalıkta oturan',rk.model,rx,rk.top,rz,rk.yaw,
+      rk.guitar?(root,rig)=>guitarist(root,rig,1.4):(root,rig)=>seated(root,rig,rk.drink,ri*2.9,false,rk.style??0,.38));
+    const site=sites.at(-1);
+    site.nightOnly=true;
+    site.range=lowPower?55:115;
+  });
+  {
+    const [lx,lz]=rockPos(18.1,1.25);
+    const rockCamp=new T.Group();
+    rockCamp.position.set(lx,.24,lz);rockCamp.visible=false;
+    mesh(rockCamp,new T.CylinderGeometry(.055,.065,.03,12),0x2d3538,0,.015,0);
+    const lantern=new T.Mesh(new T.CylinderGeometry(.045,.045,.11,12),new T.MeshStandardMaterial({color:0xffe4b2,emissive:0xffbe66,emissiveIntensity:1.5,roughness:.25}));
+    lantern.position.set(0,.085,0);rockCamp.add(lantern);
+    mesh(rockCamp,new T.CylinderGeometry(.06,.06,.02,12),0x2d3538,0,.15,0);
+    mesh(rockCamp,new T.CylinderGeometry(.03,.03,.16,10),0x36593b,.18,.08,.12);
+    scene.add(rockCamp);
+    camps.push({cx:lx,cz:lz,group:rockCamp});
+  }
   const update=(time,camera,night=false)=>{
     if(!camera)return;
+    for(const camp of camps) {
+      camp.group.visible=night&&Math.hypot(camera.position.x-camp.cx,camera.position.z-camp.cz)<(lowPower?55:115);
+    }
     for(const site of sites) {
       const {x,y,z,asset}=site;
       const range=site.range??(site.scale>1?400:lowPower?42:85);

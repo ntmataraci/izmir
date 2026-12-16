@@ -121,9 +121,15 @@ export function addNeighborhood({scene,roadPaths,samplePath,insideBuilding,textS
   function label(text,u,y,v,w,h,bg){
     const [x,z]=at(u,v);panel(text,x,y,z,w,h,angle,bg);
   }
-  function pane(u,y,v,w,h,shutter,glass){
+  // see: evin (ev.js) gerçek camlı penceresi; burada yalnız kasa çizilir, cam ev.js'te
+  function pane(u,y,v,w,h,shutter,glass,see=false){
+    if(see){
+      for(const [a,b,c,d] of [[u-w/2-.065,u-w/2,y-h/2-.065,y+h/2+.065],[u+w/2,u+w/2+.065,y-h/2-.065,y+h/2+.065],[u-w/2,u+w/2,y+h/2,y+h/2+.065],[u-w/2,u+w/2,y-h/2-.065,y-h/2]])facade(ivory,(a+b)/2,(c+d)/2,v,b-a,d-c,.13);
+      seeGlass.push([u,y,v+.079,w,h]);
+    }else{
     facade(ivory,u,y,v,w+.13,h+.13,.13);
     facade(glass,u,y,v+.079,w,h,.05);
+    }
     for(let k=-1;k<=1;k++)facade(ivory,u+k*w*.25,y,v+.116,.044,h,.045);
     facade(ivory,u,y-h*.5,v+.14,w+.19,.07,.29);
     if(shutter){
@@ -138,14 +144,26 @@ export function addNeighborhood({scene,roadPaths,samplePath,insideBuilding,textS
     facade(iron,u,y-.32,v,w,.04,.04);
     for(let i=0;i<=Math.round(w/.155);i++)facade(iron,u-w/2+w*i/Math.round(w/.155),y+.055,v,.021,.82,.021);
   }
-  facade(cream,0,7.95,.045,15.16,15.9,.12);
-  facade(0xe2ddd5,4.61,9.78,.24,3,12.55,.45);
+  // Delikli cephe parçası (u0..u1, y0..y1, holes: [u0,u1,y0,y1]): 1705/26'nın girişi ve son kattaki ev (ev.js) için
+  function holed(color,u0,u1,y0,y1,v,d,holes){
+    let a=u0;
+    for(const [h0,h1,hy0,hy1] of holes.sort((p,q)=>p[0]-q[0])){
+      if(h0>a)facade(color,(a+h0)/2,(y0+y1)/2,v,h0-a,y1-y0,d);
+      if(hy0>y0)facade(color,(h0+h1)/2,(y0+hy0)/2,v,h1-h0,hy0-y0,d);
+      if(hy1<y1)facade(color,(h0+h1)/2,(hy1+y1)/2,v,h1-h0,y1-hy1,d);
+      a=h1;
+    }
+    if(u1>a)facade(color,(a+u1)/2,(y0+y1)/2,v,u1-a,y1-y0,d);
+  }
+  const seeGlass=[];
+  holed(cream,-7.58,7.58,0,15.9,.045,.12,[[-1.4,.36,.64,3.0],[.02,2.33,12.8,15.75],[3.68,5.38,13.21,15.21]]);
+  holed(0xe2ddd5,3.11,6.11,3.505,16.055,.24,.45,[[3.68,5.38,13.21,15.21]]);
   facade(ivory,0,16.08,.18,15.35,.26,.83);
   for(const u of [-6.52,-2.68,-.18,2.47,6.26])facade(u>3?ivory:peach,u,9.76,.36,.17,12.52,.54);
   for(let j=0;j<4;j++){
     const y=5.15+3.02*j;
     pane(-4.54,y,.16,2.27,1.79,[1.44,0,.36,1.54][j],j===1?0x67483a:0x586161);
-    pane(4.53,y,.51,1.7,2,[.24,1.87,1.98,1.59][j],0x465259);
+    pane(4.53,y,.51,1.7,2,[.24,1.87,1.98,.22][j],0x465259,j===3);
     if(j===0)rail(4.53,y-.35,.81,1.82);
     facade(peach,-.06,y-1.45,.76,5.02,.23,1.55);
     facade(ivory,-.14,y,1.31,.16,2.98,.54);
@@ -153,7 +171,7 @@ export function addNeighborhood({scene,roadPaths,samplePath,insideBuilding,textS
     for(const side of [-1,1]){
       const u=side<0?-1.35:1.13;
       const open=(j===1||j===2)&&side<0;
-      pane(u,y+.14,open?.16:1.36,2.1,2.28,[1.88,0,.59,side>0?1.82:.23][j],open?0x41403b:0x678ba1);
+      pane(u,y+.14,open?.16:1.36,2.1,2.28,[1.88,0,.59,side>0?.26:.23][j],open?0x41403b:0x678ba1,j===3&&side>0);
       facade(peach,u,y-1.07,1.42,2.32,.62,.23);
       if(j===1||j===2)rail(u,y-.83,1.68,2.19);
     }
@@ -173,16 +191,12 @@ export function addNeighborhood({scene,roadPaths,samplePath,insideBuilding,textS
   const [fx,fz]=at(1.06,1.738);
   banner.position.set(fx,7.34,fz);banner.rotation.y=angle;group.add(banner);
   // Camlı giriş, interkom, bahçe kapısı ve basamaklar.
-  facade(0x413b37,-.52,1.86,.22,1.86,2.85,.29);
-  for(const y of [1.12,2.15,2.97])facade(0x242f33,-.52,y,.4,1.47,y===2.15?1.12:.38,.07);
-  facade(0xb99861,.08,1.85,.5,.041,.58,.05);
+  // Giriş: cam kapı ve iç hol ev.js'te (kapı yaklaşınca açılır). Burada yalnız kapı üstü saçak bandı.
+  facade(0x413b37,-.52,3.16,.22,1.86,.26,.29);
   pane(-3.8,1.82,.18,3.33,2.4,0,0x4d5956);
   pane(3.43,2.21,.18,5.02,1.74,1.65,0x556776);
   label('26',-1.76,2.12,.41,.7,.38,'#294976');
   label('1705 SOKAK',-4.42,3.28,.41,2.1,.43,'#87302c');
-  for(const x of [-1.21,.17])facade(0x8c7253,x,1.8,.46,.04,2.62,.035);
-  for(const y of [.71,1.39,2.71,3.15])facade(0x8c7253,-.52,y,.46,1.42,.037,.035);
-  for(let j=0;j<6;j++)facade(0x515c62,-1.03+j*.2,2.15,.45,.023,1.12,.04);
   facade(iron,-1.75,1.57,.31,.2,.56,.14);
   for(let i=0;i<6;i++)facade(stone,-.52,.55-i*.089,1.12+i*.43,2.72,.18,.46);
   for(const side of [-1,1]){
@@ -193,15 +207,21 @@ export function addNeighborhood({scene,roadPaths,samplePath,insideBuilding,textS
     for(let j=0;j<w;j+=.53)hedge(...at(u-w/2+j,3.31),1.14+rnd()*.4,1.8,2.1+rnd());
     facade(iron,-.53+side*1.51,1.62,3.9,.085,3.18,.085);
   }
-  rail(-.53,.72,3.93,3.04);
-  facade(iron,-.53,.26,3.93,3.05,.34,.085);
+  // Bahçe kapısı açık (eve giriş yolu): kanat yana katlanmış
+  for(let i=0;i<9;i++)facade(iron,-1.97+.02,1.0+i*0.001,3.93-.18-i*.17,.021,1.4,.021);
+  facade(iron,-1.95,1.68,3.93-.78,.05,.05,1.55);facade(iron,-1.95,.32,3.93-.78,.05,.05,1.55);
   facade(iron,-.53,3.17,3.93,3.15,.09,.085);
   for(let j=0;j<10;j++)hedge(...at(-1.95+j*.33,3.91),3.12+rnd()*.25,.83,.44+.41*Math.cos(j*.6)**2);
   tree(...at(-6.85,2.3),9.7);tree(...at(7.41,2.4),11.4);
-  obstacle(...at(0,1.98),15,4.1,angle);
+  // Ön bahçe: kapıdan girişe uzanan yol açık bırakılır (bina içi ve basamaklar ev.js'te)
+  obstacle(...at(-4.76,1.98),5.62,4.1,angle);obstacle(...at(4.22,1.98),6.64,4.1,angle);
   car(...at(-4.98,5.95),angle,0xa52e26);
   car(...at(5.14,6.39),angle+Math.PI,0xc2bfb8);
 
+  if(seeGlass.length){
+    const gm=new T.MeshStandardMaterial({color:0xcfe2e8,metalness:.1,roughness:.04,transparent:true,opacity:.16,depthWrite:false});
+    for(const [u,y,v,w,h] of seeGlass){const m=new T.Mesh(new T.BoxGeometry(w,h,.02),gm);const [x,z]=at(u,v);m.position.set(x,y,z);m.rotation.y=angle;group.add(m)}
+  }
   buildStreets();
   const shapes={box:new T.BoxGeometry(),cyl:new T.CylinderGeometry(1,1,1,10),leaves:new T.PlaneGeometry(),shade:new T.PlaneGeometry()};
   for(const [type,parts] of Object.entries(batches)){

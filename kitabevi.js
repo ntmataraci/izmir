@@ -189,3 +189,53 @@ export function createBookstore(scene){
     return !walls.some(([a,b,w,d])=>Math.abs(a-u)<w+.25&&Math.abs(b-v)<d+.25);
   }};
 }
+
+export function createBookstoreNotes({getPlayer,isActive,profile,toast}){
+  const toW=(u,v)=>[x0+c*u+s*v,z0-s*u+c*v];
+  const NOTES=[
+    {id:'zubeyde',u:-3,v:-6.4,title:'Zübeyde Hanım ve Karşıyaka',text:'Atatürk’ün annesi Zübeyde Hanım, ömrünün son günlerini Karşıyaka’daki Latife Hanım Köşkü’nde geçirdi ve 14 Ocak 1923’te burada vefat etti. Anayasa Meydanı’ndaki anıt bu bağı yaşatır.'},
+    {id:'dario',u:-1,v:-6.4,title:'Dario Moreno ve Asansör',text:'Karataş’ta 1907’de Nesim Levi Bayraklıoğlu tarafından yaptırılan Tarihi Asansör’e çıkan sokağın eski adı Asansör Çıkmazı’ydı; burada yaşayan ünlü sanatçı Dario Moreno’nun adını aldı.'},
+    {id:'ksk1912',u:1,v:-6.4,title:'Kaf Sin Kaf · 1912',text:'Karşıyaka Spor Kulübü 1 Kasım 1912’de kuruldu. Kırmızı ve yeşil renkleri, İzmir gençliğinin köklü spor tutkusunun ve semt kimliğinin simgesidir.'},
+    {id:'bostanli',u:3,v:-6.4,title:'Bostanlı’nın Kıyısı',text:'Eski adı Papaz İskelesi olan Bostanlı, günümüzde yelken kulübü, balıkçı barınağı ve gün batımı izlenen seyir terasıyla körfezin en canlı buluşma noktalarındandır.'},
+    {id:'carsi',u:.51,v:-1.2,title:'Kemalpaşa Çarşısı',text:'Vapur iskelesinden İZBAN hattına uzanan Kemalpaşa Caddesi, yüzyılı aşkın süredir Karşıyaka’nın ticaret ve buluşma eksenidir.'}
+  ].map(n=>({...n,pos:toW(n.u,n.v)}));
+
+  const prompt=document.createElement('div');
+  prompt.className='npc-prompt';prompt.style.bottom='92px';prompt.hidden=true;
+  document.body.append(prompt);
+
+  const dlg=document.createElement('dialog');
+  dlg.style.cssText='max-width:440px;padding:24px;border-radius:18px;background:#faf7ee;color:#22362b;border:0;box-shadow:0 20px 60px rgba(0,0,0,.4)';
+  dlg.innerHTML='<small style="letter-spacing:1.2px;text-transform:uppercase;color:#6c7b70;font-weight:700">PAN KİTABEVİ · İZMİR NOTU</small><h2 style="font:24px Georgia,serif;margin:8px 0 10px"></h2><p style="font-size:14px;line-height:1.65;color:#3d4d44;margin:0 0 18px"></p><button type="button" class="primary-button" style="width:100%">Kapat (Esc)</button>';
+  document.body.append(dlg);
+  dlg.querySelector('button').onclick=()=>dlg.close();
+
+  let near=null;
+  function readNote(n){
+    if(!n)return;
+    dlg.querySelector('h2').textContent=n.title;
+    dlg.querySelector('p').textContent=n.text;
+    dlg.showModal();
+    profile?.recordBookNote(n.id);
+    toast(`📖 "${n.title}" İzmir Günlüğü’ne işlendi.`);
+  }
+
+  window.addEventListener('keydown',e=>{
+    if(dlg.open){if(e.code==='Escape'){e.preventDefault();dlg.close()}return}
+    if(!isActive()||!near||e.repeat)return;
+    if(e.code==='KeyE'||e.code==='Space'){e.preventDefault();e.stopImmediatePropagation();readNote(near)}
+  },true);
+  prompt.onclick=()=>readNote(near);
+
+  return {
+    update(){
+      if(!isActive()||dlg.open){prompt.hidden=true;near=null;return}
+      const p=getPlayer();
+      let best=2.1,found=null;
+      for(const n of NOTES){const d=Math.hypot(n.pos[0]-p.x,n.pos[1]-p.z);if(d<best){best=d;found=n}}
+      near=found;
+      prompt.hidden=!near;
+      if(near)prompt.textContent=`E / Boşluk: Anekdot oku — ${near.title}`;
+    }
+  };
+}

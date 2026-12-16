@@ -144,7 +144,14 @@ function fightGame(n){
       txt(g,`Göztepeli: ${E.filter(e=>!e.ko).length} / ${n}`,936,35,15,'#21332c','right',700);
       for(const p of pops){g.globalAlpha=1-p.t/.9;txt(g,p.s,p.x,p.y-p.t*40,26,p.c,'center',900);g.globalAlpha=1}
     },
-    setBlock(b){this._block=b}
+    setBlock(b){this._block=b},
+    // Tanıtım videosu için otomatik oyuncu: en yakın rakibe yürür, yumruk/tekme atar, gelen darbeyi savar.
+    bot(inp){
+      inp.down.clear();const a=E.filter(e=>!e.ko);if(!a.length)return;
+      if(a.some(o=>o.wind>0&&Math.abs(o.x-P.x)<95)&&Math.random()<.6){inp.down.add('KeyL');return}
+      const e=a.reduce((m,o)=>Math.abs(o.x-P.x)<Math.abs(m.x-P.x)?o:m),d=e.x-P.x;
+      if(Math.abs(d)>72)inp.down.add(d>0?'KeyD':'KeyA');else if(P.cd<=0)inp.hit.add(Math.random()<.35?'KeyK':'KeyJ');
+    }
   };
 }
 
@@ -170,9 +177,15 @@ function chaseGame(){
       for(const o of obs){o.x-=speed*60*dt;
         if(!o.hit&&o.x<250&&o.x+o.w>200){const clear=o.low?lift>o.h-6:duck;if(!clear){o.hit=true;stun=.75;lastHit=o.k;sfx.lose?.(.3)}}}
       while(obs.length&&obs[0].x<-140)obs.shift();
-      this._lift=lift;
+      this._lift=lift;this._obs=obs;this._stam=stam;this._jy=jy;
       if(gap<=1.5)return {win:true,msg:'Kapkaççıyı yakaladın, çanta sahibine döndü. Kadın sana teşekkür etti.'};
       if(gap>=42||t>=45)return {win:false,msg:'Kapkaççı ara sokaklarda kayboldu.'};
+    },
+    // Otomatik oyuncu: kondisyon yettikçe depar, alçak engelden zıplar, yüksekten eğilir.
+    bot(inp){
+      inp.down.clear();if((this._stam??100)>30)inp.down.add('ShiftLeft');
+      const o=(this._obs||[]).find(o=>!o.hit&&o.x+o.w>200&&o.x<420);
+      if(o){if(o.low){if(o.x<300&&!(this._jy>0))inp.hit.add('Space')}else if(o.x<330)inp.down.add('KeyS')}
     },
     draw(g){
       shoreBackdrop(g,dist*60,ground);
@@ -402,6 +415,11 @@ function simitGame(){
   return {
     title:'Simitçinin tablası',sub:'Sahil · rüzgâr simit tablasını devirdi',
     hint:'A / D ya da fare ile sepeti taşı · 14 simit topla',
+    // Otomatik oyuncu: yere en yakın simitin altına koşar.
+    bot(inp){
+      inp.down.clear();const s=(this._items||[]).filter(s=>!s.done&&s.y<450).sort((a,b)=>b.y-a.y)[0];
+      if(s&&Math.abs(s.x-this._x)>18)inp.down.add(s.x>this._x?'KeyD':'KeyA');
+    },
     update(dt,inp){
       t-=dt;
       const mv=(inp.down.has('KeyD')||inp.down.has('ArrowRight')?1:0)-(inp.down.has('KeyA')||inp.down.has('ArrowLeft')?1:0);
@@ -411,6 +429,7 @@ function simitGame(){
       gs-=dt;if(gs<=0){gulls.push({x:Math.random()<.5?-60:W+60,y:rnd(140,330),vx:0});gulls.at(-1).vx=gulls.at(-1).x<0?rnd(220,320):-rnd(220,320);gs=rnd(2,3.5)}
       for(const s of items){s.y+=s.vy*dt;s.r+=dt*3;if(!s.done&&s.y>440&&s.y<470&&Math.abs(s.x-x)<62){s.done=true;caught++;sfx.coin?.(.15)}if(!s.done&&s.y>H){s.done=true;missed++}}
       for(const q of gulls){q.x+=q.vx*dt;for(const s of items)if(!s.done&&Math.hypot(s.x-q.x,s.y-q.y)<34){s.done=true;s.gull=q}}
+      this._items=items;this._x=x;
       if(t<=0)return {win:caught>=14,msg:caught>=14?`${caught} simit kurtardın. Simitçi: “Allah razı olsun, bu da senden olsun.”`:`${caught} simit kurtarabildin, martılar bayram etti.`};
     },
     draw(g){
@@ -450,7 +469,7 @@ const EVENTS={
 };
 
 // ------------------------------------------------------------------ yönetici
-export function createEvents({where,isActive,isHud,release,toast,forced}){
+export function createEvents({where,isActive,isHud,release,toast,forced,onWin=()=>{},onOffer=()=>{}}){
   // Ün rozeti (cüzdanın üstünde)
   const badge=document.createElement('div');badge.className='fame';document.body.appendChild(badge);
   badge.innerHTML='<span class="fame-k">Ün</span><strong></strong><small></small>';
@@ -464,10 +483,42 @@ export function createEvents({where,isActive,isHud,release,toast,forced}){
 
   // Oyun penceresi
   const dlg=document.createElement('dialog');dlg.id='olay';dlg.setAttribute('aria-label','Olay');
-  dlg.innerHTML='<header><div><small></small><strong></strong></div><button class="olay-x" aria-label="Duraklat">×</button></header><canvas width="960" height="540"></canvas><footer><span class="olay-hint"></span></footer><section class="olay-end" hidden><small></small><h2></h2><p></p><ul></ul><button class="olay-ok">Devam · Boşluk</button></section><section class="olay-pause" hidden><h2>Duraklatıldı</h2><p>Boşluk: devam · Esc: vazgeç (kaybetmiş sayılırsın)</p></section>';
+  dlg.innerHTML='<header><div><small></small><strong></strong></div><button class="olay-x" aria-label="Duraklat">×</button></header><canvas width="960" height="540"></canvas><div class="olay-pad" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:6px 10px;background:#10221d"><button type="button" data-k="KeyA">◀ A</button><button type="button" data-k="KeyD">D ▶</button><button type="button" data-k="KeyW">▲ W</button><button type="button" data-k="KeyS">▼ S</button><button type="button" data-k="Space">Boşluk</button><button type="button" data-k="KeyJ">J</button><button type="button" data-k="KeyK">K</button><button type="button" data-k="KeyL">L</button></div><footer><span class="olay-hint"></span></footer><section class="olay-end" hidden><small></small><h2></h2><p></p><ul></ul><button class="olay-ok">Devam · Boşluk</button></section><section class="olay-pause" hidden><h2>Duraklatıldı</h2><p>Boşluk: devam · Esc: vazgeç (kaybetmiş sayılırsın)</p></section>';
   document.body.appendChild(dlg);
   const cv=dlg.querySelector('canvas'),g=cv.getContext('2d'),endBox=dlg.querySelector('.olay-end'),pauseBox=dlg.querySelector('.olay-pause');
+  dlg.querySelectorAll('.olay-pad button').forEach(b=>{
+    b.style.cssText='border:0;border-radius:7px;padding:6px 11px;background:#23463c;color:#f5f2e6;font:700 12px system-ui;cursor:pointer;user-select:none;touch-action:manipulation';
+    const k=b.dataset.k;
+    b.addEventListener('pointerdown',e=>{e.preventDefault();inp.hit.add(k);inp.down.add(k)});
+    b.addEventListener('pointerup',()=>inp.down.delete(k));
+    b.addEventListener('pointercancel',()=>inp.down.delete(k));
+    b.addEventListener('pointerleave',()=>inp.down.delete(k));
+  });
 
+  // Test paneli: sahne araçlarındaki ⚡ düğmesiyle her olay yer/şans beklemeden başlatılır.
+  {
+    const btn=document.createElement('button');btn.className='icon-button olay-test-btn';btn.type='button';btn.textContent='⚡';
+    btn.title='Olayları test et';btn.setAttribute('aria-label','Olayları test et');btn.setAttribute('aria-expanded','false');
+    const panel=document.createElement('div');panel.className='olay-test';panel.hidden=true;
+    panel.innerHTML='<p>Olayı hemen başlat (test)</p>';
+    const list=[...Object.entries(EVENTS),['mafya',mafia]];
+    for(const [id,e] of list){
+      const b=document.createElement('button');b.type='button';b.textContent=e.title;
+      b.onclick=ev2=>{ev2.stopPropagation();closePanel();if(!dlg.open)begin(id,e)};
+      panel.appendChild(b);
+    }
+    const closePanel=()=>{panel.hidden=true;btn.setAttribute('aria-expanded','false')};
+    btn.onclick=e=>{e.stopPropagation();if(!panel.hidden){closePanel();return}
+      const r=btn.getBoundingClientRect();panel.style.top=(r.bottom+8)+'px';panel.style.right=Math.max(8,innerWidth-r.right)+'px';
+      panel.hidden=false;btn.setAttribute('aria-expanded','true')};
+    panel.addEventListener('click',e=>e.stopPropagation());
+    document.addEventListener('click',closePanel);
+    const tools=document.querySelector('.scene-tools');
+    (tools||document.body).insertBefore(btn,tools?.querySelector('#sound-toggle')||null);
+    document.body.appendChild(panel);
+  }
+
+  let autopilot=false; // tanıtım videosunda mini oyunları kendisi oynar
   let pending=null,callT=0,clock=0,cool=20,game=null,ev=null,raf=0,last=0,paused=false,ended=false,sogusArmed=true,forceId=forced;
   const CHECK=35,CALL_TIME=16;
   const inp={down:new Set(),hit:new Set(),mouse:{x:0,y:0,click:false,moved:false}};
@@ -476,6 +527,7 @@ export function createEvents({where,isActive,isHud,release,toast,forced}){
     if(pending||game||!EVENTS[id])return;
     pending=id;callT=CALL_TIME;const e=EVENTS[id];
     call.querySelector('strong').textContent=e.title;call.querySelector('p').textContent=e.call;call.hidden=false;
+    onOffer(id);
     sfx.snap?.(.5);
   }
   function dismiss(){pending=null;call.hidden=true;cool=25}
@@ -504,14 +556,23 @@ export function createEvents({where,isActive,isHud,release,toast,forced}){
     endBox.querySelector('h2').textContent=res.win?'Başardın!':'Olmadı…';
     endBox.querySelector('p').textContent=res.msg+'  Ünün: '+fame.value.toLocaleString('tr-TR')+' · '+titleOf(fame.value);
     endBox.hidden=false;endBox.querySelector('.olay-ok').focus({preventScroll:true});
-    if(res.win)sfx.coin?.();else sfx.lose?.();
+    if(res.win){sfx.coin?.();onWin(ev.id);}else sfx.lose?.();
   }
   function close(){cancelAnimationFrame(raf);game=null;ev=null;dlg.close();cool=40;release()}
+  function drawTileFrame(ctx){
+    ctx.save();
+    ctx.strokeStyle='rgba(20,100,88,.85)';ctx.lineWidth=8;ctx.strokeRect(4,4,W-8,H-8);
+    ctx.strokeStyle='rgba(244,196,78,.78)';ctx.lineWidth=2;ctx.strokeRect(10,10,W-20,H-20);
+    for(const [cx,cy] of [[14,14],[W-14,14],[14,H-14],[W-14,H-14]]){
+      ctx.fillStyle='#f4c44e';ctx.beginPath();ctx.arc(cx,cy,5,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
   function loop(now){
     if(!dlg.open)return;
     const dt=Math.min(.05,(now-last)/1000);last=now;
-    if(!paused&&!ended&&game){game.setBlock?.(inp.down.has('KeyL'));const r=game.update(dt,inp);if(r)finish(r)}
-    if(game){g.clearRect(0,0,W,H);game.draw(g)}
+    if(!paused&&!ended&&game){if(autopilot)game.bot?.(inp,dt);game.setBlock?.(inp.down.has('KeyL'));const r=game.update(dt,inp);if(r)finish(r)}
+    if(game){g.clearRect(0,0,W,H);game.draw(g);drawTileFrame(g);}
     inp.hit.clear();inp.mouse.click=false;
     raf=requestAnimationFrame(loop);
   }
@@ -541,7 +602,10 @@ export function createEvents({where,isActive,isHud,release,toast,forced}){
 
   return {
     get busy(){return dlg.open},
+    set autopilot(v){autopilot=!!v;if(!v)inp.down.clear()},
     startMafia(){if(!game)begin('mafya',mafia)},
+    // Ödül/ceza uygulamadan sessizce kapat (tanıtım videosu kesitleri için).
+    abort(){if(dlg.open){cancelAnimationFrame(raf);game=null;ev=null;dlg.close();release()}},
     force(id){if(EVENTS[id])begin(id)},
     offer,
     update(dt){

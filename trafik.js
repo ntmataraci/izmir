@@ -228,7 +228,9 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
       }
     }
     cars.forEach((c,i)=>{
-      c.s=T.MathUtils.euclideanModulo(c.s+(c.step??c.dir*c.speed*dt),c.p.len);
+      // Önünde oyuncu varsa ya da çarpıştıysa fren (carpisma.js hold verir).
+      if(c.hold>0){c.hold-=dt;c.velocity=0;}
+      c.s=T.MathUtils.euclideanModulo(c.s+(c.hold>0?0:(c.step??c.dir*c.speed*dt)),c.p.len);
       samplePath(c.p,c.s,point);
       const dx=point.dx*c.dir, dz=point.dz*c.dir;
       let offset=c.offset;
@@ -262,6 +264,7 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
     }
     if(headLights.visible){headLights.instanceMatrix.needsUpdate=tailLights.instanceMatrix.needsUpdate=true;}
   };
+  update.fleet=fleet;update.moving=cars.length;
   update.setNight=night=>{
     reflectStrength.value=night ? .15 : 1;
     headLights.visible=tailLights.visible=!!night && cars.length>0;

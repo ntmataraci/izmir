@@ -53,6 +53,22 @@ export function createSailing(world,camera,lowMotion){
   flakes.frustumCulled=false;wake.add(flakes);
   group.visible=wake.visible=false;world.scene.add(group,wake);
   const boat=world.ferry;
+  // Yolcu modunda vapuru takip eden 3D martılar ve atılan gevrek parçaları
+  const gullGroup=new T.Group(),gullMat=new T.MeshStandardMaterial({color:0xfafaf6,roughness:.7}),wingMat=new T.MeshStandardMaterial({color:0xd8dde0,roughness:.8}),beakMat=new T.MeshStandardMaterial({color:0xe8a825});
+  const gulls=[];
+  for(let i=0;i<5;i++){
+    const g=new T.Group();
+    const body=new T.Mesh(new T.BoxGeometry(.28,.18,.68),gullMat);
+    const beak=new T.Mesh(new T.ConeGeometry(.05,.18,6),beakMat);beak.rotation.x=Math.PI/2;beak.position.set(0,.02,.4);
+    const lw=new T.Mesh(new T.BoxGeometry(.65,.04,.24),wingMat);lw.position.set(-.34,.04,0);
+    const rw=new T.Mesh(new T.BoxGeometry(.65,.04,.24),wingMat);rw.position.set(.34,.04,0);
+    g.add(body,beak,lw,rw);
+    g.userData={lw,rw,phase:i*1.3,side:(i%2?1:-1)*(6+i*2.8),back:8+i*4.2,alt:7.5+(i%3)*2.2,dive:0};
+    gullGroup.add(g);gulls.push(g);
+  }
+  const crumbGeo=new T.SphereGeometry(.22,8,6),crumbMat=new T.MeshStandardMaterial({color:0xd48b3c,roughness:.8});
+  const crumbs=[];
+  gullGroup.visible=false;world.scene.add(gullGroup);
   let route,elapsed,duration,offset,lane,hitTime,hits,passed;
   // leg: [[kalkış x,z],[varış x,z]]; verilmezse Karşıyaka–Alsancak hattı.
   function begin(back,manual,leg=null){
@@ -64,10 +80,24 @@ export function createSailing(world,camera,lowMotion){
       hazards[index++].position.set(x,0,z);
     }
     group.visible=manual;wake.visible=true;world.moored.visible=!!leg;
+    gullGroup.visible=!manual;
+    for(const c of crumbs)world.scene.remove(c.m);
+    crumbs.length=0;
+  }
+  function throwCrumb(){
+    if(!gullGroup.visible||!route)return false;
+    const p=elapsed/duration,[x,z]=route.point(p,offset),{fx,fz}=route;
+    const m=new T.Mesh(crumbGeo,crumbMat);
+    m.position.set(x-fx*4+(Math.random()-.5)*4,5.2,z-fz*4+(Math.random()-.5)*4);
+    world.scene.add(m);
+    crumbs.push({m,vx:-fx*3+(Math.random()-.5)*5,vy:8.5+Math.random()*2,vz:-fz*3+(Math.random()-.5)*5,age:0});
+    return true;
   }
   function steer(delta){lane=T.MathUtils.clamp(lane+delta,-1,1)}
   function stop(){
-    group.visible=wake.visible=false;world.moored.visible=true;
+    group.visible=wake.visible=gullGroup.visible=false;world.moored.visible=true;
+    for(const c of crumbs)world.scene.remove(c.m);
+    crumbs.length=0;
     boat.position.set(docks[0][0],0,docks[0][1]);boat.rotation.set(0,-.65,0);
   }
   function move(dt){
@@ -110,9 +140,31 @@ export function createSailing(world,camera,lowMotion){
       camera.lookAt(x+fx*10,3.1,z+fz*10);
     }
     camera.updateMatrixWorld();world.focus(x,z,85);
-    return {p,passed,hits,lane,impact,next:gates[passed]};
+    let gullCaught=0;
+    if(gullGroup.visible){
+      for(const g of gulls){
+        const u=g.userData,flap=Math.sin(elapsed*7+u.phase)*.45;
+        u.lw.rotation.z=flap;u.rw.rotation.z=-flap;
+        if(u.dive>0)u.dive=Math.max(0,u.dive-dt);
+        const sway=Math.sin(elapsed*1.4+u.phase)*2.2;
+        const gx=x-fx*u.back-fz*(u.side+sway),gz=z-fz*u.back+fx*(u.side+sway);
+        const gy=u.alt+Math.sin(elapsed*2+u.phase)*.8-u.dive*2.5;
+        g.position.set(gx,gy,gz);
+        g.rotation.y=Math.atan2(fx,fz);
+      }
+      for(let i=crumbs.length-1;i>=0;i--){
+        const c=crumbs[i];c.age+=dt;c.vy-=9.2*dt;
+        c.m.position.x+=c.vx*dt;c.m.position.y+=c.vy*dt;c.m.position.z+=c.vz*dt;
+        let hit=false;
+        for(const g of gulls){
+          if(g.position.distanceTo(c.m.position)<4.2){g.userData.dive=.6;hit=true;gullCaught++;break}
+        }
+        if(hit||c.m.position.y<=0||c.age>4){world.scene.remove(c.m);crumbs.splice(i,1)}
+      }
+    }
+    return {p,passed,hits,lane,impact,next:gates[passed],gullCaught};
   }
-  return {begin,move,steer,stop};
+  return {begin,move,steer,stop,throwCrumb};
 }
 
 // Tren gövdesi kamerayla ilerler. Önce tünel kemerleri, sonra körfez görünür.

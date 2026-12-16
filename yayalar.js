@@ -87,12 +87,13 @@ export function contactShadows(scene, count) {
   canvas.width = canvas.height = 64;
   const ctx = canvas.getContext('2d');
   const fade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  fade.addColorStop(0, 'rgba(25,18,12,.45)');
+  fade.addColorStop(0, 'rgba(12,10,8,.75)');
+  fade.addColorStop(.43, 'rgba(15,12,10,.36)');
   fade.addColorStop(1, 'rgba(25,18,12,0)');
   ctx.fillStyle = fade;
   ctx.fillRect(0, 0, 64, 64);
-  const material = new T.MeshBasicMaterial({ map: new T.CanvasTexture(canvas), transparent: true, depthWrite: false });
-  const shadows = new T.InstancedMesh(new T.PlaneGeometry(.84, 1.04).rotateX(-Math.PI / 2), material, count);
+  const material = new T.MeshBasicMaterial({ map: new T.CanvasTexture(canvas), color: 0x181410, transparent: true, depthWrite: false });
+  const shadows = new T.InstancedMesh(new T.PlaneGeometry(1.12, 1.42).rotateX(-Math.PI / 2), material, count);
   shadows.frustumCulled = false;
   scene.add(shadows);
   return shadows;

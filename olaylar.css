@@ -49,3 +49,12 @@ body.in-taxi .fame{visibility:hidden}
   #olay section h2{font-size:24px;margin:4px}
   #olay section ul{margin-bottom:8px}
 }
+
+/* Olay test paneli (⚡) */
+.olay-test-btn{font-size:17px;line-height:1}
+.olay-test{position:fixed;z-index:40;width:250px;max-height:70vh;overflow:auto;padding:10px;border-radius:14px;background:rgba(20,32,28,.94);
+  box-shadow:0 12px 36px #0006;backdrop-filter:blur(10px);display:flex;flex-direction:column;gap:5px}
+.olay-test[hidden]{display:none}
+.olay-test p{margin:2px 4px 6px;font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#e8b21a;font-weight:700}
+.olay-test button{text-align:left;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.08);color:#eef2e6;font-size:13px}
+.olay-test button:hover,.olay-test button:focus-visible{background:#e8b21a;color:#2a1a08}

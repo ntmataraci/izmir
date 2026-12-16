@@ -1,0 +1,41 @@
+/* Tanıtım videosu modu: sinema bantları, altyazı kartı, siyaha geçiş, başlat/bitti pencereleri */
+.tanitim{position:fixed;inset:0;z-index:60;pointer-events:none}
+.tanitim[hidden]{display:none}
+.tanitim .tn-bar,.tanitim .tn-cap,.tanitim .tn-fade{display:none}
+body.tanitim-on .tanitim .tn-bar,body.tanitim-on .tanitim .tn-cap,body.tanitim-on .tanitim .tn-fade{display:block}
+.tn-bar{position:absolute;left:0;right:0;height:7.5vh;background:#000}
+.tn-top{top:0}.tn-bottom{bottom:0}
+.tn-fade{position:absolute;inset:0;background:#000;opacity:0}
+.tn-cap{position:absolute;left:6vw;bottom:13vh;max-width:min(70vw,760px);color:#fff;text-shadow:0 2px 24px #000a;opacity:0;transform:translateY(14px)}
+.tn-cap.in{animation:tnIn 1.1s .35s ease-out forwards}
+.tn-cap small{display:block;font:700 clamp(11px,1.1vw,15px) system-ui,sans-serif;letter-spacing:.32em;color:#f0c96a}
+.tn-cap strong{display:block;font:clamp(38px,5.4vw,86px)/1.02 Georgia,serif;margin:.12em 0 .14em}
+.tn-cap p{margin:0;font:clamp(14px,1.45vw,22px)/1.45 system-ui,sans-serif;color:#eef2e6}
+.tn-cap.tn-end{left:0;right:0;max-width:none;bottom:auto;top:50%;text-align:center;transform:translateY(-40%)}
+.tn-cap.tn-end.in{animation:tnInC 1.4s .3s ease-out forwards}
+@keyframes tnIn{to{opacity:1;transform:none}}
+@keyframes tnInC{to{opacity:1;transform:translateY(-50%)}}
+
+.tn-start,.tn-done{position:absolute;inset:0;display:grid;place-items:center;background:rgba(8,14,12,.72);backdrop-filter:blur(6px);pointer-events:auto}
+.tn-start[hidden],.tn-done[hidden]{display:none}
+.tn-start>div,.tn-done>div{width:min(92vw,520px);padding:26px 28px;border-radius:18px;background:#14201c;color:#eef2e6;box-shadow:0 20px 60px #0008}
+.tn-start small,.tn-done small{font-size:10px;letter-spacing:2px;color:#e8b21a;font-weight:700}
+.tn-start h2,.tn-done h2{font:32px Georgia,serif;margin:8px 0 10px}
+.tn-start p,.tn-done p{font-size:14px;line-height:1.55;color:#cfdcc8;margin:0 0 12px}
+.tn-start label{display:flex;gap:8px;align-items:center;font-weight:700;margin:4px 0 10px}
+.tn-start .tn-note{font-size:12px;color:#a9bba2}
+.tn-acts{display:flex;gap:10px;margin-top:8px}
+.tn-acts button,.tn-acts a{padding:11px 18px;border-radius:10px;font-weight:800;font-size:14px;text-decoration:none;background:rgba(255,255,255,.12);color:#eef2e6}
+.tn-acts .tn-go,.tn-acts .tn-dl{background:#e8b21a;color:#2a1a08}
+.tn-btn{font-size:17px;line-height:1}
+.tn-format{display:flex;gap:8px;margin:2px 0 12px}
+.tn-format label{flex:1;margin:0;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.08);font-weight:700;font-size:13px;cursor:pointer}
+.tn-format label:has(input:checked){background:rgba(232,178,26,.22);outline:1px solid #e8b21a}
+/* Reels (9:16): yazılar kayıt tuvaline çizilir, bantlar dikey kesitte gereksiz. */
+body.tanitim-reels .tanitim .tn-bar,body.tanitim-reels .tanitim .tn-cap{display:none!important}
+
+/* Tanıtım sırasında oyun arayüzü gizlenir; yalnızca 3B sahne, olay pencereleri ve tanıtım katmanı kalır. */
+body.tanitim-on #app>:not(#world){visibility:hidden!important}
+body.tanitim-on>:not(#app):not(.tanitim):not(dialog):not(script):not(.fish-ui):not(.npc-ui):not(.ms-ui){visibility:hidden!important}
+body.tanitim-on .fish-prompt,body.tanitim-on .fish-bucket,body.tanitim-on .npc-prompt,body.tanitim-on .npc-hand,body.tanitim-on .ms-prompt{visibility:hidden!important}
+body.tanitim-on{cursor:none}
