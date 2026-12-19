@@ -139,6 +139,7 @@ export function createCrowd(scene, people, pick, lowPower) {
     mesh.castShadow = true;
     mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.userData.per = count;
     scene.add(mesh);
     parts.push(mesh);
     return mesh;
@@ -150,26 +151,30 @@ export function createCrowd(scene, people, pick, lowPower) {
   const thigh = batch(profile([[-.415,.059],[-.32,.076],[-.13,.095],[-.045,.092],[0,.065]], 1.07), 2);
   const shin = batch(profile([[-.405,.051],[-.31,.058],[-.14,.076],[-.04,.067],[0,.059]], 1.06), 2);
   const shoe = batch(oval, 2), sleeve = batch(oval, 2), forearm = batch(oval, 2), hand = batch(oval, 2);
-  function tint(mesh, i, hex) { mesh.setColorAt(i, new T.Color(hex)); }
+  const tone = new T.Color();
+  function tint(mesh, i, hex) { mesh.setColorAt(i, tone.setHex(hex)); }
   people.forEach((w, i) => {
     w.index = i;
     w.skin = pick([0xdab298,0xb48165,0xc4977a,0xe6c3a4]);
-    for (const part of [neck,face,nose]) tint(part,i,w.skin);
-    tint(hair,i,pick([0x352b26,0x514036,0x827565,0x292727]));
-    for (let k = i*2; k < i*2+2; k++) { tint(eyes,k,0x493a31); tint(hand,k,w.skin); }
+    w.hairTone = pick([0x352b26,0x514036,0x827565,0x292727]);
   });
-  // Uzak gövdelerin kumaş renkleri; mevsim değişince yeniden boyanır.
-  function clothe() {
-    people.forEach((w, i) => {
-      const {shirt,pants,shoe:leather}=w.look;
-      tint(coat,i,shirt); tint(hip,i,pants);
-      for (let k = i*2; k < i*2+2; k++) {
-        tint(thigh,k,pants); tint(shin,k,pants); tint(shoe,k,leather);
-        tint(sleeve,k,shirt); tint(forearm,k,[1,2,4].includes(w.asset.model)||season!=='yaz'?shirt:w.skin);
-      }
-    });
-    for (const mesh of [coat,hip,thigh,shin,shoe,sleeve,forearm]) if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  // Akıcılık: yalnız yakındaki uzak-gövdeler çizilir. Sırayla ilk yuvalara dizilir;
+  // yuvanın sahibi değişince o yuvanın renkleri yeniden boyanır.
+  const owner = [];
+  let paintVersion = 0;
+  function paint(w, s) {
+    const {shirt,pants,shoe:leather}=w.look;
+    for (const part of [neck,face,nose]) tint(part,s,w.skin);
+    tint(hair,s,w.hairTone); tint(coat,s,shirt); tint(hip,s,pants);
+    for (let k = s*2; k < s*2+2; k++) {
+      tint(eyes,k,0x493a31); tint(hand,k,w.skin);
+      tint(thigh,k,pants); tint(shin,k,pants); tint(shoe,k,leather);
+      tint(sleeve,k,shirt); tint(forearm,k,[1,2,4].includes(w.asset.model)||season!=='yaz'?shirt:w.skin);
+    }
+    owner[s] = w; w.painted = paintVersion;
   }
+  // Mevsim değişince kumaşlar bir sonraki çizimde yeniden boyanır.
+  function clothe() { paintVersion++; }
   let season = 'bahar';
   function setSeason(s) {
     season = setSeasonLooks(s);
@@ -251,18 +256,24 @@ export function createCrowd(scene, people, pick, lowPower) {
     for (const asset of assets) {
       for (let i = asset.used; i < asset.instances.length; i++) asset.instances[i].root.visible = false;
     }
+    // Uzak-gövdeler: yalnız görüş mesafesindekiler, sıkıştırılmış yuvalarda.
+    const far = (lowPower ? 180 : 320) ** 2;
+    let used = 0, painted = false;
     for (const w of people) {
-      const i = w.index;
-      if (!w.detailed) {
-        pose(w, i, w.x, w.y, w.z, w.yaw, w.phase, moving&&!w.waiting);
-        continue;
+      if (w.detailed) continue;
+      if (camera) {
+        const { x, z } = camera.position;
+        if ((x-w.x)**2 + (z-w.z)**2 > far) continue;
       }
-      for (const mesh of parts) {
-        const count = mesh.count / people.length;
-        for (let k = 0; k < count; k++) mesh.setMatrixAt(i * count + k, hidden);
-      }
+      const s = used++;
+      if (owner[s] !== w || w.painted !== paintVersion) { paint(w, s); painted = true; }
+      pose(w, s, w.x, w.y, w.z, w.yaw, w.phase, moving&&!w.waiting);
     }
-    for (const mesh of parts) mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of parts) {
+      mesh.count = used * mesh.userData.per;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (painted && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   }
   return { people, draw, assets, setSeason };
 }

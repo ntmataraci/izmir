@@ -65,7 +65,7 @@ export function createHome({ scene, world, toast, canGo = () => false, goHome = 
   const roomEl = document.createElement('div'); roomEl.id = 'home-room'; roomEl.hidden = true; document.body.append(roomEl);
 
   const tex = textures(k => ['siva', 'traverten', 'parke', 'karo', 'mermer', 'terrazzo', 'tugla'].includes(k));
-  const std = (o, tile, extra = {}) => ({ mat: new T.MeshStandardMaterial({ vertexColors: true, ...o }), tile, ...extra });
+  const std = (o, tile, extra = {}) => ({ mat: new T.MeshStandardMaterial({ vertexColors: true, emissive: 0x2a2620, ...o }), tile, ...extra });
   const tx = (t, ns = 1) => t ? { map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap, normalScale: new T.Vector2(ns, ns) } : {};
   const mats = {
     siva: std(tx(tex.siva, .5), 3), dis: std(tx(tex.siva, .8), 2.4), parke: std(tx(tex.parke, .5), 2), karo: std(tx(tex.karo, .4), 1.2),
@@ -287,7 +287,7 @@ export function createHome({ scene, world, toast, canGo = () => false, goHome = 
     const f = new T.Mesh(new T.BoxGeometry(w, h, .3), new T.MeshStandardMaterial({ color: 0xefe9dc, roughness: .6 })); f.position.set(x, y, -10.875); group.add(f);
   }
 
-  const light = new T.PointLight(0xfff0da, 0, 10, 1.5); scene.add(light);
+  // Nokta ışığı yok: her nokta ışığı şehirdeki bütün malzemelerin gölgelendiricisine yük ekler (kasma). İç mekân hafif kendi ışığıyla aydınlanır.
 
   // ------------------------------------------------------------ hareket
   const local = (x, z) => { const dx = x - OX, dz = z - OZ; return [dx * CO - dz * SI, dx * SI + dz * CO]; };
@@ -348,8 +348,7 @@ export function createHome({ scene, world, toast, canGo = () => false, goHome = 
     hinge.rotation.y = -tDoor * 1.45;
     // ışık ve mesajlar
     const inside = feet !== null && inBuilding(u, v) && v < -.2;
-    light.intensity = inside ? 9 : 0;
-    if (inside) light.position.set(player.x, feet + 2.35, player.z);
+
     if (inside && !wasIn) toast('1705 Sk. No. 26 · Asansör yok. Evin en üst katta, merdivenden çıkınca sağdaki daire (10).');
     wasIn = inside;
     const room = inside ? roomAt(u, v) : '';

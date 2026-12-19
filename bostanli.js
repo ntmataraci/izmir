@@ -477,7 +477,9 @@ export function buildBostanli({scene,Builder,colorOf,put,box,palm,tree,bench,lam
       // Aynı x aralığında karşı kıyıdaki Kordon ve Konak da var.
       // Bostanlı kıyısının güneyinde kararı ilgili bölgeye bırak.
       if(x>X0+6||z>gz1)return null;
-      if(!onBostanliLand(Math.min(x,X0),z))return false;
+      // X0'ın hemen doğusundaki geçiş şeridi: noktayı tam sınır çizgisine değil, biraz içine kıstır
+      // (tam kenar üzerinde poligon testi 'dışarıda' der ve Karşıyaka-Bostanlı geçişi duvara döner).
+      if(!onBostanliLand(Math.min(x,X0-.05),z))return false;
       if(nearCoast(x,z,REACH)[0]>REACH)return false;      // içeri: yalnız görünüm
       if(solids.some(([a,b,r])=>(x-a)**2+(z-b)**2<r*r))return false;
       return !insideBuilding(x,z);

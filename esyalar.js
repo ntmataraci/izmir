@@ -308,9 +308,10 @@ export function createFurniture({ home, renderer, toast, getPlayer, getYaw, canU
   }
 
   function setupLamp(p) {
-    const lt = new T.PointLight(0xffdca8, 0, 7, 1.6);
-    lt.position.set(0, p.id === 'lambader' ? 1.5 : .8, 0);
-    p.obj.add(lt);
+    // Nokta ışığı eklenmez (her biri bütün şehrin çizimini yavaşlatır); abajur kendi malzemesiyle parlar.
+    const shades = [];
+    p.obj.traverse(o => { if (o.isMesh && o.material.emissiveIntensity >= 1) { o.material = o.material.clone(); o.material.emissiveIntensity = .25; shades.push(o.material); } });
+    const lt = { set intensity(v) { for (const m of shades) m.emissiveIntensity = v > 0 ? 2.2 : .25; } };
     p.extra = { ...p.extra, lampOn: false, light: lt };
   }
 

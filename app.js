@@ -16,6 +16,8 @@ import {createRentals} from './bisiklet.js';
 import {createBalloonGame} from './balon.js';
 import {createRadar} from './radar.js';
 import {createHome} from './ev.js';
+import {createPerf} from './performans.js';
+import {createChunks} from './parcalar.js';
 import {createFurniture} from './esyalar.js';
 import {createPlayerAvatar} from './oyuncu-karakter.js';
 import {createCollisions} from './carpisma.js';
@@ -53,7 +55,7 @@ const coarse=matchMedia('(pointer: coarse)').matches;
 const keys=new Set();
 let world,renderer,camera,characters=null,gmap=null,visuals=null,rentals=null,avatar=null,collide=null,profile=null,phone=null;
 let visited=new Set();
-let esya=null,evim=null,radar=null,balloon=null,sailing=null,shop=null,transit=null,lens=null,inter=null,fishing=null,hoops=null,shine=null,walletUI=null,stall=null,lift=null,taxi=null,events=null,pets=null,kidsMatch=null,bookNotes=null,culture=null,photoMode=null;
+let perf=null,chunks=null,esya=null,evim=null,radar=null,balloon=null,sailing=null,shop=null,transit=null,lens=null,inter=null,fishing=null,hoops=null,shine=null,walletUI=null,stall=null,lift=null,taxi=null,events=null,pets=null,kidsMatch=null,bookNotes=null,culture=null,photoMode=null;
 const updateSong=createStreetSong($('dario-toggle'),(...a)=>toast(...a));
 let mode='overview',currentStop=0,hasStarted=false,lightIndex=0;
 let yaw=Math.PI,pitch=0,elapsed=0,walkingDistance=0;
@@ -86,6 +88,10 @@ try{
   lens=createLens(renderer,camera,coarse);
   world=createWorld({lowPower:coarse,maxAnisotropy:Math.min(8,renderer.capabilities.getMaxAnisotropy()),keepClear:STOPS.map(s=>[s.position[0],s.position[2]])});
   visuals=createVisuals({renderer,world,lowPower:coarse});
+  // Kare hızı düşünce çözünürlüğü kendiliğinden düşür (F3: performans paneli)
+  // Dünya parçaları: uzaktakiler çizilmez, uzağa ışınlanınca kısa yükleme perdesi
+  chunks=createChunks({scene:world.scene,renderer,coarse});
+  perf=createPerf({renderer,coarse,chunks,stats:()=>visuals?.stats?.frame});
   profile=createProfile({toast});
   visited=profile.visited;
   setup();
@@ -254,7 +260,7 @@ try{
   });
   renderer.setAnimationLoop(animate);
   loadCharacters(world).then(c=>{characters=c}).catch(err=>console.warn('Karakterler yüklenemedi:',err));
-  window.__tourDebug={getState:()=>({mode,currentStop,position:player.toArray(),yaw,pitch,visited:[...visited],tour:tour?{segment:tour.segment,paused:tour.paused}:null,stats:world.stats,orbit:{theta:orbit.theta,phi:orbit.phi,radius:orbit.radius,target:orbit.target.toArray()}}),canWalk:(x,z)=>world.canWalk(x,z),gotoStop:i=>gotoStop(i),setOrbit:o=>{Object.assign(orbit,{theta:o.theta??orbit.theta,phi:o.phi??orbit.phi,radius:o.radius??orbit.radius});if(o.target)orbit.target.fromArray(o.target)},setLight:i=>{lightIndex=i;world.setLighting(i)},look:(y,p)=>{yaw=y;pitch=p},place:(x,z)=>{player.x=x;player.z=z},visuals:()=>visuals?.stats,balloon:()=>balloon&&{...balloon.state,busy:balloon.busy},balloonGame:()=>balloon,home:()=>evim?.state,homeGo:k=>{evim.teleport(player,k,EYE);return evim.state},homeWalk:(du,dv,n)=>evim.walkLocal(player,du,dv,n,EYE),esya:()=>esya,kids:()=>world.kids?.state,radar:()=>radar&&{zoom:radar.zoom,tiles:radar.tiles},rentals:()=>rentals&&{riding:rentals.riding,kind:rentals.kind,stations:rentals.stations,near:rentals.vehicles.map(v=>[v.kind,+v.x.toFixed(1),+v.z.toFixed(1)]).slice(0,8)},rent:()=>rentals?.toggle(),avatar:()=>avatar?.state,pickAvatar:id=>avatar?.open(),world:()=>world,collide:()=>collide,shops:()=>world.interactions.spots.filter(s=>s.kind.startsWith('dukkan-')).map(s=>({title:s.title,x:s.x,z:s.z,nx:s.npc.x,nz:s.npc.z})),olay:id=>events?.force(id),teklif:id=>events?.offer(id)};
+  window.__tourDebug={getState:()=>({mode,currentStop,position:player.toArray(),yaw,pitch,visited:[...visited],tour:tour?{segment:tour.segment,paused:tour.paused}:null,stats:world.stats,orbit:{theta:orbit.theta,phi:orbit.phi,radius:orbit.radius,target:orbit.target.toArray()}}),canWalk:(x,z)=>world.canWalk(x,z),gotoStop:i=>gotoStop(i),setOrbit:o=>{Object.assign(orbit,{theta:o.theta??orbit.theta,phi:o.phi??orbit.phi,radius:o.radius??orbit.radius});if(o.target)orbit.target.fromArray(o.target)},setLight:i=>{lightIndex=i;world.setLighting(i)},look:(y,p)=>{yaw=y;pitch=p},place:(x,z)=>{player.x=x;player.z=z},visuals:()=>visuals?.stats,balloon:()=>balloon&&{...balloon.state,busy:balloon.busy},balloonGame:()=>balloon,home:()=>evim?.state,homeGo:k=>{evim.teleport(player,k,EYE);return evim.state},homeWalk:(du,dv,n)=>evim.walkLocal(player,du,dv,n,EYE),esya:()=>esya,kids:()=>world.kids?.state,mods:()=>({radar,evim,esya,balloon,rentals,avatar,collide,visuals,world,renderer}),radar:()=>radar&&{zoom:radar.zoom,tiles:radar.tiles},rentals:()=>rentals&&{riding:rentals.riding,kind:rentals.kind,stations:rentals.stations,near:rentals.vehicles.map(v=>[v.kind,+v.x.toFixed(1),+v.z.toFixed(1)]).slice(0,8)},rent:()=>rentals?.toggle(),avatar:()=>avatar?.state,pickAvatar:id=>avatar?.open(),world:()=>world,collide:()=>collide,shops:()=>world.interactions.spots.filter(s=>s.kind.startsWith('dukkan-')).map(s=>({title:s.title,x:s.x,z:s.z,nx:s.npc.x,nz:s.npc.z})),olay:id=>events?.force(id),teklif:id=>events?.offer(id)};
 }catch(error){showError(error)}
 
 function setWalkMenu(open){
@@ -780,7 +786,7 @@ function animate(now){
     if(mode==='walk'&&!sailing?.active&&!inter?.seat)collide?.update(dt,(mx,mz)=>{if(world.canWalk(player.x+mx,player.z))player.x+=mx;if(world.canWalk(player.x,player.z+mz))player.z+=mz});if(characters)characters.update(dt,reducedMotion);
     transit.update();
   }
-  visuals?.update(now);
+  chunks?.update(camera);visuals?.update(now);perf?.update();
   avatar?.update(Math.min(.05,dt||.016),{walking:mode==='walk'&&!transit?.busy&&!sailing?.active,firstOnly:firstOnly(),ride:rentals?.kind,rideYaw:yaw,canPick:!tour&&!events?.busy});
   if(lens&&mode==='walk')lens(world.scene);
   else renderer.render(world.scene,camera);

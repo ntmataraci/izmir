@@ -178,12 +178,17 @@ export function createRadar({ osm, getPlayer, getYaw, isVisible, blips = () => [
     return name;
   }
 
+  let drawT = 1, sizeT = 0, cssW = 0;
   function update(dt = .016) {
     const show = isVisible();
     if (box.hidden === show) { box.hidden = !show; document.body.classList.toggle('radar-on', show); }
     if (!show) return;
     if (!data) data = collect(osm);
-    const css = box.clientWidth || 184, want = Math.round(css * Math.min(2, devicePixelRatio || 1));
+    drawT += dt; sizeT -= dt;
+    if (drawT < 1 / 30) return; // radar 30 kare/sn yeter
+    drawT = 0;
+    if (sizeT <= 0 || !cssW) { sizeT = 1; cssW = box.clientWidth || 184; } // düzen ölçümü her karede değil
+    const css = cssW, want = Math.round(css * Math.min(2, devicePixelRatio || 1));
     if (want !== size) { size = cv.width = cv.height = want; dpr = want / css; }
     const P = getPlayer(), yaw = getYaw(), R = size / 2, s = ZOOMS[zoom] * dpr; // piksel/m (cihaz pikseli)
     g.setTransform(1, 0, 0, 1, 0, 0);
