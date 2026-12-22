@@ -133,7 +133,7 @@ export function hizala(raw){
         if(!FRONT.has(w.r.k))continue;
         const q=project(w.axis,mx,mz),sg=Math.sign(q.d)||1,D=Math.abs(q.d);
         const facing=(nx*q.uz-nz*q.ux)*sg; // duvarın normali yola bakıyor mu
-        if(q.end||facing<.8||D-w.half>(w.kemal?14:7.5)||D<1)continue;
+        if(q.end||facing<.8||D-w.half>(w.kemal?14:w.r.bulvar?11:7.5)||D<1)continue;
         if(!best||D-w.half<best.D-best.w.half)best={w,q,sg,D};
       }
       if(!best||hidden(k,mx+nx*.05,mz+nz*.05,mx-best.q.uz*-best.sg*best.D*.9,mz+best.q.ux*-best.sg*best.D*.9))continue;
@@ -283,12 +283,16 @@ export function hizala(raw){
 
   // ---- kaldırım şeritleri
   const kaldirim=[];
+  const railGrid=new Grid();
+  for(const l of raw.rails||[])for(let i=0;i<l.length-3;i+=2)railGrid.add({ax:l[i],az:l[i+1],bx:l[i+2],bz:l[i+3]},Math.min(l[i],l[i+2])-9,Math.min(l[i+1],l[i+3])-9,Math.max(l[i],l[i+2])+9,Math.max(l[i+1],l[i+3])+9);
+  const railDist=(x,z)=>railGrid.at(x,z).reduce((n,t)=>Math.min(n,segDist(t,x,z)),99);
   // Bölünmüş bulvarın orta refüjü kaldırım sayılmaz.
   const median2=(w,x,z)=>(w.r.k==='primary'||w.r.k==='secondary')&&segs.at(x,z).some(t=>t.o!==w&&t.o.r.k===w.r.k&&segDist(t,x,z)<t.o.half);
   for(const w of roads){
     if(w.own||!FRONT.has(w.r.k)||w.kemal)continue;
     const car=CAR.has(w.r.k);
     for(const sg of [-1,1]){
+      if(w.r.bulvar&&sg<0)continue; // sol yan refüj (bulvar.js)
       const lines=sides.get(w.i+(sg>0?'+':'-'))?.lines||[];
       if(!car&&!lines.length)continue;
       let run=null,acc=0;
@@ -299,12 +303,15 @@ export function hizala(raw){
         for(let j=i?1:0;j<=n;j++){
           const x=ax+(bx-ax)*j/n,z=az+(bz-az)*j/n,s=acc+L*j/n;
           const line=lines.find(l=>s>l.s0-7&&s<l.s1+7);
-          let width=line?line.D-w.half:car?1.7:0;
-          width=Math.min(car?3.4:2.6,width+.12);
+          let width=line?line.D-w.half:w.r.bulvar?3:car?1.7:0;
+          width=Math.min(w.r.bulvar?6:car?3.4:2.6,width+.12);
+          // Tramvay yatağının önünde daralır ya da biter
+          const room=railDist(x-uz*sg*w.half,z+ux*sg*w.half)-1.75;
+          if(room<width)width=Math.floor(room*2)/2;
           const ex=x-uz*sg*(w.half+.5),ez=z+ux*sg*(w.half+.5);
           if(width<(car?.6:.25)||handmade(x,z)||onUlvi(x,z)||segs.at(ex,ez).some(t=>t.o!==w&&segDist(t,ex,ez)<t.o.half+.15)||median2(w,x-uz*sg*(w.half+2.6),z+ux*sg*(w.half+2.6))){flush();continue}
-          if(run&&Math.abs(run.w-width)>.05)flush();
-          if(!run)run={pts:[],w:width,off:sg*(w.half+width/2),edge:sg*w.half,sg,car,k:w.r.k};
+          let back=null;if(run&&Math.abs(run.w-width)>.05){back=run.pts.at(-1);flush()}
+          if(!run)run={pts:back?[back]:[],w:width,off:sg*(w.half+width/2),edge:sg*w.half,sg,car,k:w.r.k};
           run.pts.push([x,z]);
         }
         acc+=L;

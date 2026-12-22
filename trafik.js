@@ -144,7 +144,8 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
   const others=roads.filter(p=>!waterfront.includes(p));
   for(let i=0;others.length && i<(lowPower?24:60);i++) {
     const p=others[Math.floor(rnd()*others.length)];
-    cars.push({p,s:rnd()*p.len,dir:rnd()<.5?1:-1,speed:6+rnd()*6,offset:p.w*.23,color:palette[Math.floor(rnd()*palette.length)]});
+    cars.push({p,s:rnd()*p.len,// Bulvarda her yol tek yönlü ve iki şeritlidir
+      dir:p.bulvar?(rnd(),1):rnd()<.5?1:-1,speed:6+rnd()*6,offset:p.bulvar?(i%2?2.05:-1.95):p.w*.23,color:palette[Math.floor(rnd()*palette.length)]});
   }
   const queues=[];
   for(const p of waterfront) {
@@ -155,7 +156,7 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
         crossS=T.MathUtils.lerp(p.cum[j-1],p.cum[j],a/(a-b));sign=Math.sign(b-a);break;
       }
     }
-    for(const [lane,offset] of [2.65,-2.25].entries()){
+    for(const [lane,offset] of [2.1,-2.1].entries()){
       const members=[];
       const count=Math.ceil(p.len/(lowPower?52:30));
       for(let i=0;i<count;i++){

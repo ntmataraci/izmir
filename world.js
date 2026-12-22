@@ -36,9 +36,10 @@ import * as T from './vendor/three.module.min.js';
 import rawMap from './data/karsiyaka_osm.js';
 import {refineCamiArea} from './cami-plan.js';
 import {hizala} from './hizala.js';
+import {bulvarla,paintBoulevard,layMedians,furnishMedians} from './bulvar.js';
 import {layPavements,plantStreets,lantern,bunting} from './sokak-dokusu.js';
 // Cepheler sokak çizgisine oturtulur (hizala.js); sonraki her şey düzeltilmiş haritayı kullanır.
-const OSM=hizala(alaybeyMap(ulviMap(refineCamiArea(rawMap))));
+const OSM=hizala(bulvarla(alaybeyMap(ulviMap(refineCamiArea(rawMap)))));
 
 // Sahne birimi = metre. x doğu, z güney (kuzey -z), orijin Karşıyaka Vapur İskelesi girişi.
 const BAY = 3.2, FLOOR = 3.0;
@@ -495,7 +496,8 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
         for(const side of [-1,1])bazaarFloor.ribbon(pts,.12,.077,colorOf(0x797a78),3,3,1.58*side);
       } else if (car[k]) {
         curb.ribbon(pts, w + .7, .052, curbC, 4, 4);
-        if (k === 'primary' || k === 'secondary') lined.ribbon(pts, w, .064, asphaltC, 8);
+        if (r.bulvar) asph.ribbon(pts, w, .064, asphaltC, 4, 4);
+        else if (k === 'primary' || k === 'secondary') lined.ribbon(pts, w, .064, asphaltC, 8);
         else asph.ribbon(pts, w, .064, asphaltC, 4, 4);
         for (const p of [pts[0], pts[pts.length - 1]]) { curb.disc(p[0], p[1], (w + .7) / 2, .051, curbC); asph.disc(p[0], p[1], w / 2, .063, asphaltC); }
       } else if (k === 'pedestrian') {
@@ -514,14 +516,20 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
       else if (k === 'living_street') { cob.ribbon(pts, w, .06, white, 2, 2); for (const p of [pts[0], pts[pts.length - 1]]) cob.disc(p[0], p[1], w / 2, .059, white, 2); }
       else if (k === 'cycleway') cycle.ribbon(pts, w, .048, white, 4, 2);
       else foot.ribbon(pts, w, .045, footC, 4, 4);
-      const path = makePath(pts); path.k = k; path.w = w; path.n = r.n || ''; roadPaths.push(path);
+      const path = makePath(pts); path.k = k; path.w = w; path.n = r.n || ''; path.bulvar = !!r.bulvar; roadPaths.push(path);
       if (car[k]) for (let i = 0; i < pts.length - 1; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
         const minx = Math.floor((Math.min(ax, bx) - w) / RG), maxx = Math.floor((Math.max(ax, bx) + w) / RG), minz = Math.floor((Math.min(az, bz) - w) / RG), maxz = Math.floor((Math.max(az, bz) + w) / RG);
-        for (let gx = minx; gx <= maxx; gx++) for (let gz = minz; gz <= maxz; gz++) { const key = gx + ',' + gz; if (!roadGrid.has(key)) roadGrid.set(key, []); roadGrid.get(key).push([ax, az, bx, bz, w]); }
+        for (let gx = minx; gx <= maxx; gx++) for (let gz = minz; gz <= maxz; gz++) { const key = gx + ',' + gz; if (!roadGrid.has(key)) roadGrid.set(key, []); roadGrid.get(key).push([ax, az, bx, bz, w, path]); }
       }
     }
     layPavements(OSM.kaldirim,{slab:walks,stone:curb,colorOf});
+    // Bulvar: şerit boyası ve refüj
+    const paint=new Builder(),lawn=new Builder();
+    for(const p of roadPaths)if(p.bulvar)paintBoulevard(paint,p.pts,p.w,colorOf(0xe9e7df),(x,z,extra)=>
+      !(roadGrid.get(Math.floor(x/RG)+','+Math.floor(z/RG))||[]).some(([ax,az,bx,bz,w,q])=>q!==p&&segDist(x,z,ax,az,bx,bz)<w/2+extra-.3));
+    paint.mesh(plainMat,{cast:false});
+    layMedians(OSM.refuj,{stone:curb,grass:lawn,colorOf});lawn.mesh(grassMat,{cast:false});
     curb.mesh(plainMat, { cast: false }); asph.mesh(asphaltMat, { cast: false }); lined.mesh(linedMat, { cast: false });
     // Alaybey meydanının kırmızı derzli taş döşemesi
     pavers.flat([[8,-552],[27,-565],[49,-568],[70,-582],[86,-566],[45,-526],[29,-537]],.086,colorOf(0xc8bdb1),2.6);
@@ -559,6 +567,12 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
       [-11, -12, .78, 9.5], [14, -22, .72, 10],
       [-55, 22, -.68, 9], [160, -145, .74, 11], [-285, 225, -.65, 10]
     ]) {
+      // Bulvarda her yönün taşıt yolu boyunca, yola dik çizilir
+      const lanes=roadPaths.filter(p=>p.bulvar).map(p=>{let b=null;for(let i=1;i<p.pts.length;i++){const [ax,az]=p.pts[i-1],[bx,bz]=p.pts[i],d=segDist(zx,zz,ax,az,bx,bz);if(!b||d<b.d){const L=Math.hypot(bx-ax,bz-az)||1,t=Math.max(0,Math.min(L,((zx-ax)*(bx-ax)+(zz-az)*(bz-az))/L));b={d,w:p.w,ux:(bx-ax)/L,uz:(bz-az)/L,x:ax+(bx-ax)*t/L,z:az+(bz-az)*t/L}}}return b}).filter(b=>b.d<15);
+      if(lanes.length){
+        for(const b of lanes)for(let k=-b.w/2+.6;k<=b.w/2-.5;k+=1.05){const x=b.x-b.uz*k,z=b.z+b.ux*k;zebra.ribbon([[x-b.ux*1.7,z-b.uz*1.7],[x+b.ux*1.7,z+b.uz*1.7]],.48,.073,colorOf(0xf2efe6),4,0)}
+        continue;
+      }
       const ca = Math.cos(ang), sa = Math.sin(ang);
       for (let k = -width / 2 + .6; k <= width / 2 - .6; k += 1.05) {
         const sx = zx + ca * k, sz = zz + sa * k;
@@ -1108,7 +1122,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   function nearRail(x, z, d) { for (const p of railPieces) for (let i = 0; i < p.length - 1; i++) if (segDist(x, z, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]) < d) return true; return false; }
   // OSM ağaçları
   const tr2 = OSM.trees;
-  for (let i = 0; i < tr2.length; i += 2) { const x = tr2[i], z = tr2[i + 1]; if (blockedSpot(x, z) || insideBuilding(x, z, .5)) continue; if (coastDist(x, z) < 18) palm(x, z, 9 + rnd() * 3); else tree(x, z, 6 + rnd() * 3); }
+  for (let i = 0; i < tr2.length; i += 2) { const x = tr2[i], z = tr2[i + 1]; if (blockedSpot(x, z) || insideBuilding(x, z, .5) || nearCarRoad(x, z, .15)) continue; if (coastDist(x, z) < 18) palm(x, z, 9 + rnd() * 3); else tree(x, z, 6 + rnd() * 3); }
   // Sahil çim alanlarına seyrek, doğal kıyı ağaçları (Street View referansına uygun açık çim dokusu)
   {
     const grassAvoid = [[-157, 178], [-187, 229], [-281, 299], [421, -128]];
@@ -1151,15 +1165,17 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     }
   }
   // OSM sokak lambaları + ana caddelerde lamba dizisi
-  for (let i = 0; i < OSM.lamps.length; i += 2) if (!insideBuilding(OSM.lamps[i], OSM.lamps[i + 1], .15)) lamp(OSM.lamps[i], OSM.lamps[i + 1], 7.5);
+  for (let i = 0; i < OSM.lamps.length; i += 2) if (!insideBuilding(OSM.lamps[i], OSM.lamps[i + 1], .15) && !nearCarRoad(OSM.lamps[i], OSM.lamps[i + 1], .2)) lamp(OSM.lamps[i], OSM.lamps[i + 1], 7.5);
   const tmp = { x: 0, z: 0, dx: 0, dz: 0 };
   for (const p of roadPaths) {
     if (!(p.k === 'primary' || p.k === 'secondary' || p.k === 'pedestrian') || p.n.startsWith('Kemal Paşa')) continue;
     for (let s = 10; s < p.len; s += 34) {
       samplePath(p, s, tmp); const nx = -tmp.dz, nz = tmp.dx;
       for (const side of [-1, 1]) {
+        if (p.bulvar && side < 0) continue; // sol yanda refüj var, direkleri bulvar.js koyar
         const off = p.w / 2 + (p.k === 'pedestrian' ? -1.2 : 1.1), x = tmp.x + nx * off * side, z = tmp.z + nz * off * side;
         if (!pip(x, z, land) || insideBuilding(x, z, .8) || blockedSpot(x, z)) continue;
+        if (p.k !== 'pedestrian' && nearCarRoad(x, z, .2)) continue; // direk asla yolun üstüne düşmez
         if (p.k === 'pedestrian') { if (side > 0) lamp(x, z, 5); else if ((s / 34 | 0) % 2) bench(x, z, Math.atan2(nx, nz)); }
         else lamp(x, z, 8);
       }
@@ -1293,6 +1309,11 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     }
     bunting(scene,lines);
   }
+  // Bulvar refüjü: palmiye/ağaç ve çift kollu direkler
+  const medianPoles=furnishMedians(OSM.refuj,{tree,palm,cyl,box,lampHeadMat,lampSources,free:(x,z)=>{
+    if(!pip(x,z,land)||blockedSpot(x,z)||nearRail(x,z,2)||nearCarRoad(x,z,.35)||insideBuilding(x,z,1))return false;
+    for(let i=0;i<tr2.length;i+=2)if(Math.hypot(tr2[i]-x,tr2[i+1]-z)<4)return false;
+    return true}});
   // Çarşı dışındaki sokakların kaldırım ağaçları
   const streetTrees=plantStreets(OSM.kaldirim,{put,box,trunkMat,branches,lowPower,free:(x,z)=>
     pip(x,z,land)&&!blockedSpot(x,z)&&!insideBuilding(x,z,.35)&&!nearCarRoad(x,z,.3)&&!nearRail(x,z,3)&&
@@ -1725,7 +1746,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     for(const p of neighborhood.walks){
       for(let i=0;i<(lowPower?2:4);i++)people.push({p,s:p.len*(i+.36)/4,dir:i%2?1:-1,speed:1.16+rnd()*.39,off:(i%2?1:-1)*(p.w*.5+.78),height:.95+rnd()*.1,build:.96+rnd()*.1,phase:rnd()*6});
     }
-    const crossing={...makePath([crossingPoint(0,8.65),crossingPoint(0,-8.65)]),k:'pedestrian'};
+    const crossing={...makePath([crossingPoint(0,10.9),crossingPoint(0,-10.9)]),k:'pedestrian'};
     for(const dir of [-1,1])for(let i=0;i<3;i++){
       people.push({p:crossing,s:dir===1?0:crossing.len,dir,speed:1.42+i*.085,off:dir*(.52+i*.78),
         phase:rnd()*6,height:.94+rnd()*.13,build:.92+rnd()*.15,waiting:true,crossing:true});
@@ -2107,7 +2128,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     scene, update, setLighting, setWeather, seasons, weathers, setSatelliteOverlay, lightPresets, canWalk, heightAt, focus, osm: {...OSM,land:land.flat()}, paths: roadPaths, samplePath,
     setClock, getTimeInfo: () => ({ day: dayCount, minutes: clockMin, hour: Math.floor(clockMin / 60) % 24, minute: Math.floor(clockMin) % 60, text: formatClock(clockMin), liveClock, period: liveClock ? clockPeriod() : (lightPresets[lightIndex].night ? 'gece' : lightIndex === 0 ? 'aksamustu' : 'gunduz') }),
     colliders: blockers,
-    stats: { streetTrees, hiza: OSM.hizaBilgi, instances: instanceCount, batches: batches.size, buildings: prepared.length, roads: OSM.roads.length, signs: shops.all().length, windows: windowsLit,
+    stats: { streetTrees, medianPoles, hiza: OSM.hizaBilgi, instances: instanceCount, batches: batches.size, buildings: prepared.length, roads: OSM.roads.length, signs: shops.all().length, windows: windowsLit,
       walkers:animated.walkers?.people.length, foodWalkers:animated.walkers?.people.filter(w=>w.p?.food).length, diners:food.diners.length+camiGuests.length+school.diners.length+alaybey.diners.length+alsancak.diners.length,
       get decor(){return decor.stats},animals:animals.list.length,animalSpots:animals.list.map(a=>[a.kind,+a.x.toFixed(1),+a.z.toFixed(1)]),seaWall:[...seaWall.values()].reduce((n,l)=>n+l.length,0),shopFronts:shops.matched.size, bazaarSigns:shops.labels.length, streetFixtures:streetFixtures.length },
     materials: materialCache,

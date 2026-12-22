@@ -412,3 +412,8 @@ SOKAK CEPHELERİ, KALDIRIM VE AĞAÇLAR
 - Kemal Paşa Caddesi: iki cephe arası yaklaşık 13 m. Çift kollu siyah fenerler dükkân önünde, bayrak dizileri cepheden cepheye gerilidir (sokak-dokusu.js).
 - Çarşı dışındaki taşıt yollarında bordürlü kaldırım ve kaldırım ağaçları vardır. Kaldırıma yer açmak için bazı dar sokakların taşıt yolu 7,5 m yerine 6 m çizilir.
 - Cephe çizgileri ve kaldırım genişlikleri hesaplanmış yaklaşık değerlerdir, ölçülmüş değildir. Bostanlı, Konak, Alsancak ve Karataş bu adıma dahil değildir.
+
+BULVARLAR
+- bulvar.js: Yalı Bulvarı, Girne, Atatürk, Bahriye Üçok, Hidayet Erzeybek gibi bölünmüş yollarda gidiş ve geliş ayrı, ikişer şeritli tek yönlü yollardır. Haritada birbirine fazla yakın olan yönler en az 2 m refüj sığacak kadar dışa açılır (eskiden üst üste binip çizgileri titretiyordu).
+- Refüjde bordür, çim, palmiye/ağaç ve çift kollu direkler var; sokak direkleri taşıt yolunun üstüne konmaz. Işıklı geçit (gecit.js) iki yolu da kapsar.
+- Şerit ve refüj genişlikleri yaklaşık değerlerdir.
