@@ -35,11 +35,27 @@ import { addLandmarks, simgeIzi, elleSuslenen } from './simgeler.js';
 import * as T from './vendor/three.module.min.js';
 import rawMap from './data/karsiyaka_osm.js';
 import {refineCamiArea} from './cami-plan.js';
-const OSM=alaybeyMap(ulviMap(refineCamiArea(rawMap)));
+import {hizala} from './hizala.js';
+import {layPavements,plantStreets,lantern,bunting} from './sokak-dokusu.js';
+// Cepheler sokak çizgisine oturtulur (hizala.js); sonraki her şey düzeltilmiş haritayı kullanır.
+const OSM=hizala(alaybeyMap(ulviMap(refineCamiArea(rawMap))));
 
 // Sahne birimi = metre. x doğu, z güney (kuzey -z), orijin Karşıyaka Vapur İskelesi girişi.
 const BAY = 3.2, FLOOR = 3.0;
 
+// Kırık taş: ikosahedronun köşeleri yönlerine göre itilir; yüzleri düz bırakılır.
+function rockGeometry(){
+  const g=new T.IcosahedronGeometry(1,2),p=g.attributes.position,v=new T.Vector3();
+  for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i).normalize();
+    const n=Math.sin(v.x*3.1+v.y*2.3)*.5+Math.sin(v.z*4.7-v.x*2.9+1.3)*.32+Math.sin(v.y*7.1+v.z*5.3)*.18;
+    v.multiplyScalar(.93+.17*n);
+    // Birkaç düz kırık yüzey.
+    for(const [x,y,z,d] of [[.6,.5,.62,.80],[-.7,.42,.57,.78],[.1,.93,-.35,.76],[-.4,.3,-.86,.82]]){const k=v.x*x+v.y*y+v.z*z;if(k>d){v.x-=x*(k-d);v.y-=y*(k-d);v.z-=z*(k-d)}}
+    p.setXYZ(i,v.x,v.y,v.z);
+  }
+  g.computeVertexNormals();return g;
+}
 export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [] } = {}) {
   const blockedSpot = (x, z) => keepClear.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 5) ||
     Math.hypot(x-anitMerkezi[0],z-anitMerkezi[1]) < 18 ||
@@ -52,7 +68,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const pick = a => a[Math.floor(rnd() * a.length)];
   const hash = n => { const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
-  const geo = { box: new T.BoxGeometry(1, 1, 1), cyl: new T.CylinderGeometry(1, 1, 1, 10), cone: new T.ConeGeometry(1, 1, 9), ico: new T.IcosahedronGeometry(1, 1), sphere: new T.SphereGeometry(1, 10, 8) };
+  const geo = { box: new T.BoxGeometry(1, 1, 1), cyl: new T.CylinderGeometry(1, 1, 1, 10), cone: new T.ConeGeometry(1, 1, 9), ico: new T.IcosahedronGeometry(1, 1), rock: rockGeometry(), sphere: new T.SphereGeometry(1, 10, 8) };
   const q = new T.Quaternion(), v = new T.Vector3(), s3 = new T.Vector3(), m = new T.Matrix4(), e = new T.Euler(0, 0, 0, 'YXZ');
 
   function mat(color, opts = {}) {
@@ -392,7 +408,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
         const rz = az + uz * s + nz * (1.05 + hash(s * 7 + i) * .9);
         if (Math.hypot(rx - 22, rz - 32) < 38) continue; // vapur iskelesi önünü açık bırak
         const rSz = .65 + hash(i * 31 + s) * .75;
-        put('ico', rockColors[Math.floor(hash(s + i * 11) * rockColors.length)], rx, -.26, rz, rSz * 1.3, rSz * .62, rSz * 1.15, hash(s) * .6, hash(i + s) * 3.1, 0);
+        put('rock', rockColors[Math.floor(hash(s + i * 11) * rockColors.length)], rx, -.26, rz, rSz * 1.3, rSz * .62, rSz * 1.15, hash(s) * .6, hash(i + s) * 3.1, 0);
       }
     }
   }
@@ -484,7 +500,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
         for (const p of [pts[0], pts[pts.length - 1]]) { curb.disc(p[0], p[1], (w + .7) / 2, .051, curbC); asph.disc(p[0], p[1], w / 2, .063, asphaltC); }
       } else if (k === 'pedestrian') {
         if(r.n?.startsWith('Kemal Paşa')){
-          bazaarFloor.ribbon(pts,w,.068,white,4,4);
+          bazaarFloor.ribbon(pts,w+2.4,.068,white,4,4);
           if(pts.length>7){
             for(const side of [-1,1]){
               for(const off of [2.84,3.07])bazaarFloor.ribbon(pts.slice(6),.09,.073,colorOf(0x989a9b),4,4,side*off);
@@ -505,6 +521,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
         for (let gx = minx; gx <= maxx; gx++) for (let gz = minz; gz <= maxz; gz++) { const key = gx + ',' + gz; if (!roadGrid.has(key)) roadGrid.set(key, []); roadGrid.get(key).push([ax, az, bx, bz, w]); }
       }
     }
+    layPavements(OSM.kaldirim,{slab:walks,stone:curb,colorOf});
     curb.mesh(plainMat, { cast: false }); asph.mesh(asphaltMat, { cast: false }); lined.mesh(linedMat, { cast: false });
     // Alaybey meydanının kırmızı derzli taş döşemesi
     pavers.flat([[8,-552],[27,-565],[49,-568],[70,-582],[86,-566],[45,-526],[29,-537]],.086,colorOf(0xc8bdb1),2.6);
@@ -698,7 +715,8 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
         // Bu cephe kitabevinin gerçek açıklıklı doğramasıyla çizilir.
       }else if(shop&&inBazaar((ax+bx)/2,(az+bz)/2)&&nb&&gh===4.2&&!insideBuilding((ax+bx)/2-(bz-az)/L,(az+bz)/2+(bx-ax)/L,0,idx)){
         shopWindow(ax,az,bx,bz);
-      }else if (shop) shopB.wall(ax, az, bx, bz, 0, gh, nb ? colOff / 4 : .003, nb ? (colOff + nb) / 4 : .008, 0, 1, white);
+      }else if (shop && !nb) plainB.wall(ax, az, bx, bz, 0, gh, 0, 1, 0, 1, col); // dar köşe duvarı: düz sıva
+      else if (shop) shopB.wall(ax, az, bx, bz, 0, gh, nb ? colOff / 4 : .003, nb ? (colOff + nb) / 4 : .008, 0, 1, white);
       else resB.wall(ax, az, bx, bz, 0, gh, nb ? (colOff % 2) / 4 : .01, nb ? (colOff % 2 + nb) / 4 : .05, 0, 1, col);
       if (h > gh + .3) facB[style].wall(ax, az, bx, bz, gh, h, u0, u1, rowOff / 4, (rowOff + Math.max(1, levels - 1)) / 4, col);
       // Klima dış üniteleri: pencere yanına (stil 0) ya da balkon korkuluğu önüne (stil 2)
@@ -1090,7 +1108,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   function nearRail(x, z, d) { for (const p of railPieces) for (let i = 0; i < p.length - 1; i++) if (segDist(x, z, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]) < d) return true; return false; }
   // OSM ağaçları
   const tr2 = OSM.trees;
-  for (let i = 0; i < tr2.length; i += 2) { const x = tr2[i], z = tr2[i + 1]; if (blockedSpot(x, z)) continue; if (coastDist(x, z) < 18) palm(x, z, 9 + rnd() * 3); else tree(x, z, 6 + rnd() * 3); }
+  for (let i = 0; i < tr2.length; i += 2) { const x = tr2[i], z = tr2[i + 1]; if (blockedSpot(x, z) || insideBuilding(x, z, .5)) continue; if (coastDist(x, z) < 18) palm(x, z, 9 + rnd() * 3); else tree(x, z, 6 + rnd() * 3); }
   // Sahil çim alanlarına seyrek, doğal kıyı ağaçları (Street View referansına uygun açık çim dokusu)
   {
     const grassAvoid = [[-157, 178], [-187, 229], [-281, 299], [421, -128]];
@@ -1133,10 +1151,10 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     }
   }
   // OSM sokak lambaları + ana caddelerde lamba dizisi
-  for (let i = 0; i < OSM.lamps.length; i += 2) lamp(OSM.lamps[i], OSM.lamps[i + 1], 7.5);
+  for (let i = 0; i < OSM.lamps.length; i += 2) if (!insideBuilding(OSM.lamps[i], OSM.lamps[i + 1], .15)) lamp(OSM.lamps[i], OSM.lamps[i + 1], 7.5);
   const tmp = { x: 0, z: 0, dx: 0, dz: 0 };
   for (const p of roadPaths) {
-    if (!(p.k === 'primary' || p.k === 'secondary' || p.k === 'pedestrian')) continue;
+    if (!(p.k === 'primary' || p.k === 'secondary' || p.k === 'pedestrian') || p.n.startsWith('Kemal Paşa')) continue;
     for (let s = 10; s < p.len; s += 34) {
       samplePath(p, s, tmp); const nx = -tmp.dz, nz = tmp.dx;
       for (const side of [-1, 1]) {
@@ -1224,7 +1242,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   const kemalStreet=roadPaths.find(p=>p.n.startsWith('Kemal Paşa')&&p.len>250);
   if(kemalStreet){
     // Sokak ortasını, geçit çıkışını ve kitabevi girişini boş bırak.
-    const furniture=Array.from({length:23},(_,i)=>[82+i*16,i%2?1:-1,i%3!==1]);
+    const furniture=Array.from({length:35},(_,i)=>[80+i*10.5,i%2?1:-1,i%7===3]);
     for(const nearX of [-109,-222,-245]){
       const j=kemalStreet.pts.findIndex(([x])=>x<=nearX);
       if(j<1)continue;
@@ -1235,8 +1253,11 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     for(const [distance,side,planter] of furniture){
       const {x,z,dx,dz}=samplePath(kemalStreet,distance,{});
       const yaw=Math.atan2(-dz,dx);
-      const a=x-dz*3.46*side,b=z+dx*3.46*side;
-      if(insideBuilding(a,b,1.55)||nearCarRoad(a,b,.25)||Math.hypot(a+172,b+119)<11||
+      // Direk ve saksılar dükkân sırasının hemen önünde durur, yolun ortası boş kalır.
+      let edge=3;while(edge<9&&!insideBuilding(x-dz*edge*side,z+dx*edge*side))edge+=.25;
+      if(edge>=9)continue;
+      const off=edge-(planter?1.95:1.25),a=x-dz*off*side,b=z+dx*off*side;
+      if(insideBuilding(a,b,planter?1:.6)||nearCarRoad(a,b,.25)||Math.hypot(a+172,b+119)<11||
          streetFixtures.some(([u,v])=>Math.hypot(u-a,v-b)<6)||
          keepClear.some(([px,pz])=>Math.hypot(px-a,pz-b)<2.7))continue;
       streetFixtures.push([a,b,planter?1.13:.38]);
@@ -1259,18 +1280,23 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
             put('branch',0xffffff,x,.545,z,size,.72*size,1,.34+k*.43,yaw+j*.7+k*1.05,0,branches);
         }
       }else{
-        cyl(0x242729,a,2.47,b,.073,4.85);
-        cyl(0x242729,a,.51,b,.153,.91);
-        for(const h of [.17,.88,3.97,4.7])cyl(0x23252a,a,h,b,.19,.086);
-        lampSources.push({pos:new T.Vector3(a,4.38,b)});
-        cyl(0xfff4ce,a,4.38,b,.215,.49,lampHeadMat);
-        put('cone',0x242729,a,4.8,b,.43,.32,.43);
-        const banner=new T.Mesh(new T.PlaneGeometry(1.08,.71),flag.material);
-        banner.position.set(a-dz*.54,3.47,b+dx*.54);banner.rotation.y=yaw+Math.PI/2;
-        scene.add(banner);
+        lantern({cyl,put,box,lampHeadMat,lampSources},a,b,yaw+Math.PI/2);
       }
     }
   }
+  if(kemalStreet){
+    // İki cephe arasına gerilen bayrak dizileri
+    const lines=[];
+    for(let s=92;s<kemalStreet.len-12;s+=19){
+      const {x,z,dx,dz}=samplePath(kemalStreet,s,{}),end=side=>{for(let d=3;d<9.5;d+=.2)if(insideBuilding(x-dz*d*side,z+dx*d*side))return [x-dz*(d-.1)*side,z+dx*(d-.1)*side];return null};
+      const a=end(1),b=end(-1);if(a&&b&&![[-61,-31],[-82,-47],[-112,-73],[-198,-137]].some(([u,v])=>Math.hypot(u-x,v-z)<8))lines.push({a,b,y:6.9});
+    }
+    bunting(scene,lines);
+  }
+  // Çarşı dışındaki sokakların kaldırım ağaçları
+  const streetTrees=plantStreets(OSM.kaldirim,{put,box,trunkMat,branches,lowPower,free:(x,z)=>
+    pip(x,z,land)&&!blockedSpot(x,z)&&!insideBuilding(x,z,.35)&&!nearCarRoad(x,z,.3)&&!nearRail(x,z,3)&&
+    !streetFixtures.some(([a,b,r])=>Math.hypot(a-x,b-z)<r+1.5)&&!keepClear.some(([a,b])=>Math.hypot(a-x,b-z)<4)});
   addMonuments(scene,box,cyl,textSign,flag.material);
   const neighborhood=addNeighborhood({scene,roadPaths,samplePath,insideBuilding,textSign,flag:flag.material,lowPower,buildings:prepared});
   parkedCars.push(...neighborhood.cars);
@@ -1417,8 +1443,12 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
 
   const skyUniforms = { moon:{value:0}, overcast:{value:0}, zenith: { value: new T.Color(0x6f9fc8) }, horizon: { value: new T.Color(0xdfe6df) }, sunDir: { value: new T.Vector3() }, sunCol: { value: new T.Color(0xffe2b0) } };
   const sky = new T.Mesh(new T.SphereGeometry(5000, 32, 16), new T.ShaderMaterial({
-    uniforms: skyUniforms, side: T.BackSide, depthWrite: false, depthTest: false, fog: false,
-    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`,
+    uniforms: skyUniforms, side: T.BackSide, depthWrite: false, fog: false,
+    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww;
+      #ifdef USE_REVERSEDEPTHBUF
+        gl_Position.z = 0.;
+      #endif
+    }`,
     fragmentShader: `uniform float moon,overcast; uniform vec3 zenith; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vDir;
       float randSky(vec2 p){
         vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -1462,23 +1492,37 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
       }
       void main(){ vec3 d = normalize(vDir); float h = max(d.y, 0.0); vec3 c = mix(horizon, zenith, pow(h, .55));
         float sd = max(dot(d, normalize(sunDir)), 0.0);
-        vec2 uv=d.xz*vec2(1.55,3.7)/(h+.065);
-        float clouds=0.,a=.53;
+        vec2 uv=d.xz*vec2(1.55,2.3)/(h+.09);
+        vec2 toSun=normalize(sunDir.xz+1e-4)*.34;
+        float clouds=0.,lit=0.,a=.53;
         for(int i=0;i<5;i++){
           clouds+=a*puff(uv);
-          uv=mat2(1.87,.8,-.8,1.87)*uv+11.53;a*=.5;
+          if(i<3)lit+=a*puff(uv+toSun);
+          uv=mat2(1.87,.8,-.8,1.87)*uv+11.53;toSun=mat2(1.87,.8,-.8,1.87)*toSun;a*=.5;
         }
         if(moon>.5)c=nightSky(d,c,clouds);
         else {
-        c=mix(c,horizon*1.18+sunCol*pow(sd,6.)*.21,.67*smoothstep(.48,.79,clouds)*smoothstep(.015,.22,h));
-        c += sunCol * (pow(sd, 22000.0) * 12.0 + pow(sd, 570.0)*1.24 + pow(sd, 12.0) * .18);
+        float warm=clamp((sunCol.r-sunCol.b)*1.3,0.,1.)*(1.-overcast);
+        // Güneşe yakın ufuk kızarır, karşı ufuk mora döner (alacakaranlık kuşağı).
+        float low=exp(-h*5.5),side=dot(normalize(d.xz+1e-4),normalize(sunDir.xz+1e-4))*.5+.5;
+        c=mix(c,mix(vec3(.60,.36,.55),vec3(1.12,.43,.17),side*side),warm*low*.72);
+        c=mix(c,vec3(.86,.42,.42),warm*.34*exp(-pow((h-.2)*5.,2.)));
+        // Hacimli bulut: güneşe bakan yüz aydınlık, arkası gölgeli, kenarı ışıklı.
+        float cover=smoothstep(.50-.16*overcast,.80-.12*overcast,clouds);
+        float shade=clamp(.62+(clouds-lit)*2.3,.0,1.);
+        vec3 dark=mix(horizon*.70,vec3(.45,.30,.46),warm*.85)*(1.-.28*overcast);
+        vec3 bright=mix(vec3(1.10),vec3(1.62,.80,.46),warm)*mix(vec3(1.),horizon,.35+.5*overcast);
+        vec3 cloudCol=mix(dark,bright,shade)+sunCol*pow(sd,9.)*(1.-cover)*.9*(1.-overcast);
+        c=mix(c,cloudCol,.90*cover*smoothstep(.012,.17,h));
+        float veil=1.-cover*.82;
+        c+=sunCol*(pow(sd,9000.)*26.*veil+pow(sd,420.)*1.1*veil+pow(sd,14.)*(.14+.30*warm))*(1.-.9*overcast);
         }
         if (d.y < 0.0) c = horizon; gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
   }));
-  sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
+  sky.renderOrder = 900; /* en son: yalnız binaların örtmediği pikseller hesaplanır */ sky.frustumCulled = false; scene.add(sky);
 
   const waterUniforms = { moon:skyUniforms.moon, overcast:skyUniforms.overcast, time: { value: 0 }, deep: { value: new T.Color(0x2f6f7a) }, shallow: { value: new T.Color(0x5f9f9c) }, zenith: skyUniforms.zenith, horizon: skyUniforms.horizon, sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol, fogCol: { value: new T.Color() }, fogDensity: { value: .0005 } };
   const ripples=simpleTexture(256,(g,size)=>{
@@ -1514,27 +1558,38 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
         float near = 1.0-smoothstep(.6,5.2,length(fwidth(p)));
         k *= near;
         p += 3.8*sin(p.yx*.044+sin(p*.036)+time*.29)+1.4*sin(p.yx*.19-time*.21);
+        k *= .62;
         vec3 n = normalize(vec3((wave(p - vec2(e,0.)) - wave(p + vec2(e,0.))) * k, 2.0 * e, (wave(p - vec2(0.,e)) - wave(p + vec2(0.,e))) * k));
-        vec2 ripple=texture2D(ripples,p*vec2(.006,.024)+time*vec2(.002,-.009)).rg-.5;
-        ripple+=texture2D(ripples,p.yx*vec2(.044,.018)+time*vec2(.015,.005)).rg-.5;
-        n=normalize(n+vec3(ripple.x,0.,ripple.y)*vec3(.21,0.,.31)*(.7+1.1*rough));
+        // Dört ölçekte ince çırpıntı: her katman uzakta kendi piksel boyuna gelince söner.
+        vec2 q=vWorld.xz; float fw=length(fwidth(q));
+        vec2 ripple=(texture2D(ripples,q*vec2(.006,.017)+time*vec2(.0022,-.007)).rg-.5)*1.0;
+        ripple+=(texture2D(ripples,q.yx*vec2(.031,.019)+time*vec2(.011,.005)).rg-.5)*.9*exp(-fw*.35);
+        ripple+=(texture2D(ripples,mat2(.8,.6,-.6,.8)*q*.071-time*vec2(.013,.019)).rg-.5)*.75*exp(-fw*.9);
+        ripple+=(texture2D(ripples,mat2(.6,-.8,.8,.6)*q*.19+time*vec2(.03,-.02)).rg-.5)*.5*exp(-fw*2.4);
+        n=normalize(n+vec3(ripple.x,0.,ripple.y)*vec3(.24,0.,.30)*(.7+1.1*rough));
         // Rüzgârlı havada dalga tepelerinde kırılan beyaz köpük (rüzgâr yönünde uzamış lekeler).
         float crest = wave(p*1.6+vec2(time*1.3,time*.4))*.75 + wave(p*.7-vec2(0.,time*.8))*.5;
         float speck = texture2D(ripples,p*vec2(.018,.07)+time*vec2(.01,-.03)).r*.6 + texture2D(ripples,p*.11-time*vec2(.02,.05)).g*.4;
         float capT = 1.42-.28*rough;
         float cap = smoothstep(capT, capT+.1, crest*.55+speck*1.1) * smoothstep(.3,.75,rough) * near;
         vec3 v = normalize(cameraPosition - vWorld);
-        float fres = .04 + .74 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-        vec3 r = reflect(-v, n); vec3 skyc = mix(horizon, zenith, pow(clamp(r.y, 0.0, 1.0), .55));
+        float fres = .025 + .80 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+        float warm=clamp((sunCol.r-sunCol.b)*1.3,0.,1.)*(1.-overcast)*(1.-moon);
+        vec3 r = reflect(-v, n); r.y=abs(r.y); vec3 skyc = mix(horizon, zenith, pow(clamp(r.y, 0.0, 1.0), .42));
+        float face=dot(normalize(r.xz+1e-4),normalize(sunDir.xz+1e-4))*.5+.5;
+        skyc=mix(skyc,mix(vec3(.56,.36,.52),vec3(1.05,.46,.2),face*face),warm*exp(-r.y*4.5)*.7);
         vec3 base = mix(deep, shallow, .25 + .25 * sin(p.x * .004) * sin(p.y * .005));
-        vec3 c = mix(base*vec3(.64,.82,.94), skyc, clamp(fres, 0.0, .78));
+        vec3 body=base*vec3(.50,.76,.88);
+        // Dalga sırtından geçen ışık: güneşe karşı yeşilimsi parlama.
+        body+=shallow*vec3(.35,.8,.7)*max(0.,wave(p)*.5+.15)*pow(max(0.,dot(-v,normalize(sunDir)))*.5+.5,3.)*.35*near*(1.-moon);
+        vec3 c = mix(body, skyc, clamp(fres, 0.0, .80));
         float spec=max(dot(r,normalize(sunDir)),0.);
         if(moon>.5){
           float alignment=max(0.,dot(normalize(-v.xz),normalize(sunDir.xz)));
           float glint=pow(spec,650.)*3.2+pow(spec,100.)*.28;
           float path=pow(alignment,125.)*(.035+.36*smoothstep(.06,.28,r.y))*smoothstep(1.,9.,dist);
           c+=sunCol*(glint+path)*(1.-.96*overcast);
-        }else c += sunCol * (pow(spec,140.)*.75+pow(spec,1300.)*8.);
+        }else c += sunCol * (pow(spec,90.)*.5+pow(spec,700.)*7.)*(1.-.93*overcast);
         vec3 foamCol = vec3(.9,.94,.95) * clamp(dot(horizon,vec3(.45)) + dot(sunCol,vec3(.12)), .12, 1.1);
         c = mix(c, foamCol, cap * .9);
         float f = 1.0 - exp(-fogDensity * fogDensity * dist * dist); c = mix(c, fogCol, f);
@@ -1715,10 +1770,10 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
 
   // ---------------------------------------------------------------- ışık ayarları
   const lightPresets = [
-    { name: 'Altın saat', minutes: 18 * 60 + 15, zenith: 0x5f8fbf, horizon: 0xf1dcc0, fog: 0xe6d8c4, sun: 0xffcf98, intensity: 3.1, ambient: 1.5, pos: [-150, 120, 110], deep: 0x2c6474, shallow: 0x5b9694, night: false },
-    { name: 'Gündüz', minutes: 13 * 60, zenith: 0x4f8cd0, horizon: 0xd8e6ee, fog: 0xd3e0e6, sun: 0xfff6e2, intensity: 3.2, ambient: 1.9, pos: [115, 240, 68], deep: 0x2b6f86, shallow: 0x5aa3a8, night: false },
-    { name: 'Mavi saat', minutes: 20 * 60, zenith: 0x14243d, horizon: 0x4b6077, fog: 0x3b4d60, sun: 0x9fb2d8, intensity: .55, ambient: .55, pos: [-70, 80, 50], deep: 0x14313f, shallow: 0x29505c, night: true },
-    { name: 'Gece', minutes: 22 * 60 + 30, zenith: 0x040921, horizon: 0x233656, fog: 0x192b47, sun: 0xb7d9ff, intensity: .48, ambient: .32, pos: [105,48,185], deep: 0x05132a, shallow: 0x0c2940, night: true, moon: true }
+    { name: 'Altın saat', minutes: 18 * 60 + 15, zenith: 0x4a6fb4, horizon: 0xf6bd94, fog: 0xe3b7a0, sun: 0xffa562, intensity: 4.6, ambient: 1.75, pos: [-190, 74, 128], deep: 0x23506a, shallow: 0x4f8790, night: false },
+    { name: 'Gündüz', minutes: 13 * 60, zenith: 0x2f6fc4, horizon: 0xbfd9ea, fog: 0xc3d6e2, sun: 0xfff6e2, intensity: 3.6, ambient: 1.35, pos: [135, 190, 88], deep: 0x2b6f86, shallow: 0x5aa3a8, night: false },
+    { name: 'Mavi saat', minutes: 20 * 60, zenith: 0x14243d, horizon: 0x4b6077, fog: 0x3b4d60, sun: 0x9fb2d8, intensity: .8, ambient: .78, pos: [-70, 80, 50], deep: 0x14313f, shallow: 0x29505c, night: true },
+    { name: 'Gece', minutes: 22 * 60 + 30, zenith: 0x040921, horizon: 0x233656, fog: 0x192b47, sun: 0xb7d9ff, intensity: .66, ambient: .5, pos: [105,48,185], deep: 0x05132a, shallow: 0x0c2940, night: true, moon: true }
   ];
   const streetLights=streetLighting(scene,lampSources,lowPower);
   const nightMats = [...facadeMats, shopMat, resMat];
@@ -2052,10 +2107,12 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     scene, update, setLighting, setWeather, seasons, weathers, setSatelliteOverlay, lightPresets, canWalk, heightAt, focus, osm: {...OSM,land:land.flat()}, paths: roadPaths, samplePath,
     setClock, getTimeInfo: () => ({ day: dayCount, minutes: clockMin, hour: Math.floor(clockMin / 60) % 24, minute: Math.floor(clockMin) % 60, text: formatClock(clockMin), liveClock, period: liveClock ? clockPeriod() : (lightPresets[lightIndex].night ? 'gece' : lightIndex === 0 ? 'aksamustu' : 'gunduz') }),
     colliders: blockers,
-    stats: { instances: instanceCount, batches: batches.size, buildings: prepared.length, roads: OSM.roads.length, signs: shops.all().length, windows: windowsLit,
+    stats: { streetTrees, hiza: OSM.hizaBilgi, instances: instanceCount, batches: batches.size, buildings: prepared.length, roads: OSM.roads.length, signs: shops.all().length, windows: windowsLit,
       walkers:animated.walkers?.people.length, foodWalkers:animated.walkers?.people.filter(w=>w.p?.food).length, diners:food.diners.length+camiGuests.length+school.diners.length+alaybey.diners.length+alsancak.diners.length,
       get decor(){return decor.stats},animals:animals.list.length,animalSpots:animals.list.map(a=>[a.kind,+a.x.toFixed(1),+a.z.toFixed(1)]),seaWall:[...seaWall.values()].reduce((n,l)=>n+l.length,0),shopFronts:shops.matched.size, bazaarSigns:shops.labels.length, streetFixtures:streetFixtures.length },
     materials: materialCache,
+    // olay3b.js: 3B olay sahneleri aynı yüzeyleri, ışığı, denizi ve insan modellerini kullanır.
+    kit: { ground: groundMat, stone: stoneMat, asphalt: asphaltMat, grass: grassMat, bark, palmLeaf, frond: geo.frond, rock: geo.rock, water: waterMaterial, sky, sun, hemi, get people() { return animated.walkers?.assets || []; } },
     // gorsel.js: PBR haritaları türetilecek yüzeyler ve ortam ışığı için gökyüzü
     look: { sky, envIntensity: .55, surfaces: [
       { material: trunkMat, bump: 3, normal: 1.1 },

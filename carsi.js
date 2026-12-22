@@ -81,7 +81,9 @@ export function planShops(signs,data){
   function layout(ax,az,bx,bz){
     const length=Math.hypot(bx-ax,bz-az),dx=(bx-ax)/length,dz=(bz-az)/length;
     const mx=(ax+bx)/2,mz=(az+bz)/2,a=Math.atan2(-dz,dx);
-    const fixed=allFronts.find(([x,z])=>Math.hypot(mx-x,mz-z)<.24);
+    // Hizalanan duvarın eski orta noktası da cephe listesiyle eşleşir (hizala.js).
+    const was=data?.eskiOrta?.(mx,mz);
+    const fixed=allFronts.find(([x,z])=>Math.hypot(mx-x,mz-z)<.24||was&&Math.hypot(was[0]-x,was[1]-z)<.24);
     const nearby=[];
     for(const t of local){
       const u=(t.x-ax)*dx+(t.z-az)*dz,v=(t.z-az)*dx-(t.x-ax)*dz;

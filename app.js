@@ -43,6 +43,7 @@ import {createBookstoreNotes} from './kitabevi.js';
 import {createCultureActivities} from './oyun-kultur.js';
 import {createPhotoMode} from './fotograf.js';
 import {fame} from './olaylar.js';
+import {createEventStage} from './olay3b.js';
 import {sfx} from './ses.js';
 import {registerKeyHandler} from './girdi.js';
 let ambience=null,seaRough=.4,trailerDrive=null; // trailerDrive: tanıtımda kayığın gaz/dümeni // ortam sesi ve havadan gelen deniz dalgalılığı
@@ -55,7 +56,7 @@ const coarse=matchMedia('(pointer: coarse)').matches;
 const keys=new Set();
 let world,renderer,camera,characters=null,gmap=null,visuals=null,rentals=null,avatar=null,collide=null,profile=null,phone=null;
 let visited=new Set();
-let perf=null,chunks=null,esya=null,evim=null,radar=null,balloon=null,sailing=null,shop=null,transit=null,lens=null,inter=null,fishing=null,hoops=null,shine=null,walletUI=null,stall=null,lift=null,taxi=null,events=null,pets=null,kidsMatch=null,bookNotes=null,culture=null,photoMode=null;
+let perf=null,chunks=null,esya=null,evim=null,radar=null,balloon=null,sailing=null,shop=null,transit=null,lens=null,inter=null,fishing=null,hoops=null,shine=null,walletUI=null,stall=null,lift=null,taxi=null,events=null,eventStage=null,pets=null,kidsMatch=null,bookNotes=null,culture=null,photoMode=null;
 const updateSong=createStreetSong($('dario-toggle'),(...a)=>toast(...a));
 let mode='overview',currentStop=0,hasStarted=false,lightIndex=0;
 let yaw=Math.PI,pitch=0,elapsed=0,walkingDistance=0;
@@ -77,9 +78,35 @@ function showError(error){
   if(renderer)renderer.setAnimationLoop(null);
 }
 
+// Ters-Z derinlik, logaritmik derinliğin kapattığı erken derinlik elemesini geri getirir (büyük hız farkı).
+// Desteklenmeyen ekran kartında ve dokunmatik cihazda eskisi gibi logaritmik derinlik kullanılır.
+function depthMode(){
+  const gl=document.createElement('canvas').getContext('webgl2');
+  const ok=!coarse&&!!gl?.getExtension('EXT_clip_control')&&!!gl.getExtension('EXT_color_buffer_float')&&!new URLSearchParams(location.search).has('logz');
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  return ok?{reverseDepthBuffer:true}:{logarithmicDepthBuffer:true};
+}
+// three r170: setReversed clipControl'ü bayrak değişmeden önceki değere göre ayarlıyor ve gölge geçişi
+// ters-Z bilmiyor. İkisi de burada düzeltilir; vendor dosyası olduğu gibi kalır.
+function fixReverseDepth(r){
+  if(!r.capabilities.reverseDepthBuffer)return;
+  const gl=r.getContext(),ext=gl.getExtension('EXT_clip_control'),d=r.state.buffers.depth,set=d.setReversed;
+  d.setReversed=on=>{
+    set.call(d,on);
+    ext.clipControlEXT(ext.LOWER_LEFT_EXT,on?ext.ZERO_TO_ONE_EXT:ext.NEGATIVE_ONE_TO_ONE_EXT);
+    d.setClear(.5);d.setClear(1);
+  };
+  d.setReversed(true);
+  const shadow=r.shadowMap,render=shadow.render;
+  shadow.render=(...a)=>{
+    if(!shadow.enabled||(!shadow.autoUpdate&&!shadow.needsUpdate)||!a[0].length)return;
+    d.setReversed(false);render.apply(shadow,a);d.setReversed(true);
+  };
+}
 try{
-  renderer=new T.WebGLRenderer({antialias:!coarse,alpha:false,powerPreference:'high-performance',logarithmicDepthBuffer:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,coarse?1.5:1.8));
+  renderer=new T.WebGLRenderer({antialias:false,alpha:false,powerPreference:'high-performance',...depthMode()});
+  fixReverseDepth(renderer);
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
   renderer.setSize(innerWidth,innerHeight);
   renderer.shadowMap.enabled=!coarse;renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
@@ -87,11 +114,12 @@ try{
   camera=new T.PerspectiveCamera(coarse?62:56,innerWidth/innerHeight,.2,7000);
   lens=createLens(renderer,camera,coarse);
   world=createWorld({lowPower:coarse,maxAnisotropy:Math.min(8,renderer.capabilities.getMaxAnisotropy()),keepClear:STOPS.map(s=>[s.position[0],s.position[2]])});
+  if(lens)lens.sky=world.look.sky;
   visuals=createVisuals({renderer,world,lowPower:coarse});
   // Kare hızı düşünce çözünürlüğü kendiliğinden düşür (F3: performans paneli)
   // Dünya parçaları: uzaktakiler çizilmez, uzağa ışınlanınca kısa yükleme perdesi
   chunks=createChunks({scene:world.scene,renderer,coarse});
-  perf=createPerf({renderer,coarse,chunks,stats:()=>visuals?.stats?.frame});
+  perf=createPerf({lens,renderer,coarse,chunks,stats:()=>visuals?.stats?.frame});
   profile=createProfile({toast});
   visited=profile.visited;
   setup();
@@ -106,7 +134,8 @@ try{
     const piers=STOPS.filter(s=>/İskele/.test(s.short+s.title)).map(s=>[s.position[0],s.position[2]]);
     const bazaar=BAZAAR_TOUR.map(n=>n.p).filter(p=>Math.hypot(p[0]-STOPS[0].position[0],p[1]-STOPS[0].position[2])>60);
     const tandir=world.interactions.spots.filter(s=>s.kind==='tandir');
-    events=createEvents({toast,forced:new URLSearchParams(location.search).get('olay'),
+    const stage=eventStage=createEventStage({renderer,lens,world,getPlayer:()=>avatar?.chosen});
+    events=createEvents({stage,toast,forced:new URLSearchParams(location.search).get('olay'),
       onWin:()=>profile.recordEventWin(),
       onOffer:()=>{if(mode==='walk'&&!reducedMotion)pitch=Math.min(1,pitch+.03);},
       isHud:()=>!sailing?.active&&mode==='walk'&&!tour&&!phone?.busy,
@@ -163,7 +192,7 @@ try{
     onSit:s=>{yaw=s.yaw;pitch=s.table?-.42:-.08;keys.clear()}});
   // Cüzdan: balık satışı ve basket kazandırır, yeme içme harcatır.
   walletUI=createWalletUI(()=>mode==='walk'&&!tour);
-  // Yürüyerek ulaşılamayan bölgeler: taksi (T) ve Karataş'ta Tarihi Asansör (B).
+  // Yürüyerek ulaşılamayan bölgeler: taksi (J) ve Karataş'ta Tarihi Asansör (B).
   const free=()=>!sailing?.active&&mode==='walk'&&!tour&&!transit?.busy&&!stall?.busy&&!hoops?.busy&&!balloon?.busy&&!shine?.busy&&!inter?.seat&&!phone?.busy&&!photoMode?.busy&&
     (!fishing||fishing.state==='none')&&app.classList.contains('menu-closed')&&!document.querySelector('dialog[open]');
   const releaseInput=()=>{keys.clear();pointer=null;resetJoystick();container.classList.remove('dragging');resumeWalk()};
@@ -176,7 +205,7 @@ try{
       {name:'Alsancak İskelesi',sub:'Vapur · Kordon',stop:21},{name:'Konak İskelesi',sub:'Vapur · Konak Pier',stop:26},
       {name:'Bostanlı İskelesi',sub:'Vapur · Barınak · Uçan Yunuslar',stop:31}]});
   // Kiralık bisiklet ve scooter istasyonları (10 ₺ / kullanım)
-  rentals=createRentals({scene:world.scene,world,stops:STOPS,getPlayer:()=>player,toast,isActive:()=>free()&&!lift?.busy&&!taxi?.busy,thirdPerson:()=>!!avatar?.thirdPerson});
+  rentals=createRentals({scene:world.scene,world,stops:STOPS,getPlayer:()=>player,toast,isActive:()=>free()&&!lift?.busy&&!taxi?.busy,thirdPerson:()=>!!avatar?.thirdPerson,setYaw:v=>{yaw=v}});
   // İskelenin doğusunda deniz kenarı balon atışı (N, 50 ₺)
   balloon=createBalloonGame({scene:world.scene,camera,world,getPlayer:()=>player,toast,
     setPose:(x,z,y,p)=>{player.x=x;player.z=z;player.y=world.heightAt(x,z)+EYE;yaw=y;pitch=p;keys.clear();pointer=null;resetJoystick();container.classList.remove('dragging')},
@@ -195,7 +224,7 @@ try{
       if(!(free()&&!lift?.busy&&!taxi?.busy&&!balloon?.busy)){toast('Şu an eve ışınlanamazsın.');return}
       gotoStop(Math.max(0,STOPS.findIndex(s=>s.id==='1705')));evim.teleport(player,'ev',EYE);yaw=-1.6567;pitch=0;keys.clear();
       const cnt=esya?.placed?.length||0;
-      toast(cnt?`🏠 Evindesin · 1705 Sk. No. 26, Daire 10 (4. kat). Evinde ${cnt} eşya yerleştirilmiş.`:'🏠 Evindesin · 1705 Sk. No. 26, Daire 10 (4. kat). Telefondan (Tab) Ev Kataloğu’nu açıp eşya yerleştirebilirsin.');
+      toast(cnt?`🏠 Evindesin · 1705 Sk. No. 26, Daire 10 (4. kat). Evinde ${cnt} eşya yerleştirilmiş.`:'🏠 Evindesin · 1705 Sk. No. 26, Daire 10 (4. kat). Telefondan (T) Ev Kataloğu’nu açıp eşya yerleştirebilirsin.');
     }});
   // Ev eşyaları: katalogdan al, yerleştir, taşı, geri sat (esyalar.js)
   esya=createFurniture({home:evim,renderer,toast,getPlayer:()=>player,getYaw:()=>yaw,canUse:()=>free()&&!lift?.busy&&!taxi?.busy&&!balloon?.busy,
@@ -226,7 +255,7 @@ try{
   bookNotes=createBookstoreNotes({getPlayer:()=>player,isActive:()=>free()&&!lift?.busy&&!taxi?.busy&&!balloon?.busy,profile,toast});
   culture=createCultureActivities({scene:world.scene,world,getPlayer:()=>player,isActive:()=>free()&&!lift?.busy&&!taxi?.busy&&!balloon?.busy,toast,release:releaseInput});
   window.addEventListener('ksk-frp-complete',()=>{fame.add(120,'Kule Sakinleri FRP');esya?.addToDepo?.('frp-zar');toast('🎲 FRP Macerası tamamlandı! +120 Ün ve FRP Zar Seti evinin deposuna eklendi.');});
-  // İzmir Cepte akıllı telefon arayüzü (Tab / sağ alt düğme)
+  // İzmir Cepte akıllı telefon arayüzü (T / sağ alt düğme)
   phone=createPhone({
     profile,
     toast,
@@ -235,6 +264,8 @@ try{
     canOpen:()=>free()&&!lift?.busy&&!taxi?.busy&&!balloon?.busy&&!events?.busy,
     actions:{
       taxi:()=>taxi?.open(),
+      // Sahilde değilsen önce Sahil durağına gider, sonra kurulum penceresini açar.
+      mussel:()=>{const s=world.shore?.(player.x,player.z);if(!s||s.d>22){gotoStop(Math.max(0,STOPS.findIndex(x=>x.id==='sahil')));toast('Sahile geldin · midye tezgâhını burada kurabilirsin (M).')}stall?.open()},
       home:()=>evim?.teleport&&(()=>{if(free()&&!lift?.busy&&!taxi?.busy&&!balloon?.busy){gotoStop(Math.max(0,STOPS.findIndex(s=>s.id==='1705')));evim.teleport(player,'ev',EYE);yaw=-1.6567;pitch=0;keys.clear();}})(),
       furniture:()=>esya?.open(),
       character:()=>avatar?.open(),
@@ -260,7 +291,7 @@ try{
   });
   renderer.setAnimationLoop(animate);
   loadCharacters(world).then(c=>{characters=c}).catch(err=>console.warn('Karakterler yüklenemedi:',err));
-  window.__tourDebug={getState:()=>({mode,currentStop,position:player.toArray(),yaw,pitch,visited:[...visited],tour:tour?{segment:tour.segment,paused:tour.paused}:null,stats:world.stats,orbit:{theta:orbit.theta,phi:orbit.phi,radius:orbit.radius,target:orbit.target.toArray()}}),canWalk:(x,z)=>world.canWalk(x,z),gotoStop:i=>gotoStop(i),setOrbit:o=>{Object.assign(orbit,{theta:o.theta??orbit.theta,phi:o.phi??orbit.phi,radius:o.radius??orbit.radius});if(o.target)orbit.target.fromArray(o.target)},setLight:i=>{lightIndex=i;world.setLighting(i)},look:(y,p)=>{yaw=y;pitch=p},place:(x,z)=>{player.x=x;player.z=z},visuals:()=>visuals?.stats,balloon:()=>balloon&&{...balloon.state,busy:balloon.busy},balloonGame:()=>balloon,home:()=>evim?.state,homeGo:k=>{evim.teleport(player,k,EYE);return evim.state},homeWalk:(du,dv,n)=>evim.walkLocal(player,du,dv,n,EYE),esya:()=>esya,kids:()=>world.kids?.state,mods:()=>({radar,evim,esya,balloon,rentals,avatar,collide,visuals,world,renderer}),radar:()=>radar&&{zoom:radar.zoom,tiles:radar.tiles},rentals:()=>rentals&&{riding:rentals.riding,kind:rentals.kind,stations:rentals.stations,near:rentals.vehicles.map(v=>[v.kind,+v.x.toFixed(1),+v.z.toFixed(1)]).slice(0,8)},rent:()=>rentals?.toggle(),avatar:()=>avatar?.state,pickAvatar:id=>avatar?.open(),world:()=>world,collide:()=>collide,shops:()=>world.interactions.spots.filter(s=>s.kind.startsWith('dukkan-')).map(s=>({title:s.title,x:s.x,z:s.z,nx:s.npc.x,nz:s.npc.z})),olay:id=>events?.force(id),teklif:id=>events?.offer(id)};
+  window.__tourDebug={lens:()=>lens,stage:()=>eventStage,events:()=>events,getState:()=>({mode,currentStop,position:player.toArray(),yaw,pitch,visited:[...visited],tour:tour?{segment:tour.segment,paused:tour.paused}:null,stats:world.stats,orbit:{theta:orbit.theta,phi:orbit.phi,radius:orbit.radius,target:orbit.target.toArray()}}),canWalk:(x,z)=>world.canWalk(x,z),gotoStop:i=>gotoStop(i),setOrbit:o=>{Object.assign(orbit,{theta:o.theta??orbit.theta,phi:o.phi??orbit.phi,radius:o.radius??orbit.radius});if(o.target)orbit.target.fromArray(o.target)},setLight:i=>{lightIndex=i;world.setLighting(i)},look:(y,p)=>{yaw=y;pitch=p},place:(x,z)=>{player.x=x;player.z=z},visuals:()=>visuals?.stats,balloon:()=>balloon&&{...balloon.state,busy:balloon.busy},balloonGame:()=>balloon,home:()=>evim?.state,homeGo:k=>{evim.teleport(player,k,EYE);return evim.state},homeWalk:(du,dv,n)=>evim.walkLocal(player,du,dv,n,EYE),esya:()=>esya,kids:()=>world.kids?.state,mods:()=>({radar,evim,esya,balloon,rentals,avatar,collide,visuals,world,renderer}),radar:()=>radar&&{zoom:radar.zoom,tiles:radar.tiles},rentals:()=>rentals&&{riding:rentals.riding,kind:rentals.kind,stations:rentals.stations,near:rentals.vehicles.map(v=>[v.kind,+v.x.toFixed(1),+v.z.toFixed(1)]).slice(0,8)},rent:()=>rentals?.toggle(),avatar:()=>avatar?.state,pickAvatar:id=>avatar?.open(),world:()=>world,collide:()=>collide,shops:()=>world.interactions.spots.filter(s=>s.kind.startsWith('dukkan-')).map(s=>({title:s.title,x:s.x,z:s.z,nx:s.npc.x,nz:s.npc.z})),olay:id=>events?.force(id),teklif:id=>events?.offer(id)};
 }catch(error){showError(error)}
 
 function setWalkMenu(open){
@@ -607,12 +638,16 @@ function updatePlayer(dt){
     if(len>=.03||Math.hypot(player.x-seat.x,player.z-seat.z)>2.5){const b=inter.stand();if(len>=.03){player.x=b.x;player.z=b.z}}
     else{player.set(seat.x,seat.y+1.17,seat.z);return}
   }
-  if(len<.03)return;
+  // Bisiklet ve scooter: W/S hızlanır ve frenler, A/D gidonu çevirir; tuş bırakılınca araç süzülür.
+  if(rentals?.mounting)return;
+  let ridePower=1;
+  if(rentals?.riding){const d=rentals.drive(dt,f,r);yaw-=d.turn;f=d.f;r=0;ridePower=d.k;len=d.k;if(len<.005)ambience?.setRideSpeed?.(0)}
+  if(len<(rentals?.riding?.005:.03))return;
   if(len>1){f/=len;r/=len}
   // Karakter hep koşar; Shift ile yavaş yürür. Kiralık araçta aracın hızı (Shift ile biraz hızlanır).
   const shift=keys.has('ShiftLeft')||keys.has('ShiftRight');
   const mul=profile?.speedMultiplier||1;
-  const speed=(rentals?.speed?rentals.speed*(shift?1.25:1):shift?2.6:9)*mul;
+  const speed=(rentals?.speed?rentals.speed*(shift?1.25:1)*ridePower:shift?2.6:9)*mul;
   const dx=(-Math.sin(yaw)*f+Math.cos(yaw)*r)*speed*dt;
   const dz=(-Math.cos(yaw)*f-Math.sin(yaw)*r)*speed*dt;
   const px0=player.x,pz0=player.z;
@@ -641,7 +676,7 @@ const firstOnly=()=>!!(inter?.seat||fishing?.busy||hoops?.busy||balloon?.busy||s
 function updateCamera(dt){
   const baseFov=coarse?62:56;
   const near26=mode==='walk'&&!evim?.zone(player.x,player.z)?1-T.MathUtils.smootherstep(Math.hypot(player.x-231.3,player.z+1028.4),3,19):0;
-  const fov=T.MathUtils.lerp(baseFov,76,near26);
+  const fov=T.MathUtils.lerp(baseFov,76,near26)+7*(rentals?.vel>0?rentals.vel**2:0); // hızlanınca görüş açılır
   if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
   if(mode==='overview'){
     const r=orbit.radius;
@@ -787,9 +822,14 @@ function animate(now){
     transit.update();
   }
   chunks?.update(camera);visuals?.update(now);perf?.update();
-  avatar?.update(Math.min(.05,dt||.016),{walking:mode==='walk'&&!transit?.busy&&!sailing?.active,firstOnly:firstOnly(),ride:rentals?.kind,rideYaw:yaw,canPick:!tour&&!events?.busy});
-  if(lens&&mode==='walk')lens(world.scene);
+  avatar?.update(Math.min(.05,dt||.016),{walking:mode==='walk'&&!transit?.busy&&!sailing?.active,firstOnly:firstOnly(),rider:rentals?.rider,canPick:!tour&&!events?.busy});
+  const near=mode==='overview'?4:.2;
+  if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
+  // Kuş bakışında şehir 1,5 km uzaktan görülür: sis yalnız bu karede inceltilir.
+  const fog=world.scene.fog,fogD=fog?.density;if(fog&&mode==='overview')fog.density=fogD*.3;
+  if(lens)lens(world.scene);
   else renderer.render(world.scene,camera);
+  if(fog)fog.density=fogD;
   if(!transit.busy&&(mode==='overview'||!transit.far)&&now-lastUI>100){
     updateMarkers();drawMinimap();updateLiveMapLink();gmap?.update();
     if(mode==='walk'&&!tour){const nearby=closestStop(player.x,player.z);if(nearby.distance<23&&(!visited.has(nearby.index)||nearby.index!==currentStop))visit(nearby.index)}

@@ -24,7 +24,8 @@ const CSS = `
 #rent-call[hidden]{display:none!important}`;
 
 function bikeModel(color) {
-  const g = new T.Group(), wheels = [];
+  const g = new T.Group(), wheels = [], steer = new T.Group(), AX = -.42; // steer: gidon ekseniyle dönen parçalar
+  steer.position.z = AX; g.add(steer);
   const frame = new T.MeshStandardMaterial({ color, roughness: .45, metalness: .35 });
   const dark = new T.MeshStandardMaterial({ color: 0x1c1d1f, roughness: .7 });
   const steel = new T.MeshStandardMaterial({ color: 0xb9bec2, roughness: .3, metalness: .85 });
@@ -34,31 +35,39 @@ function bikeModel(color) {
     const w = new T.Group(); w.position.set(0, .36, z);
     const t = new T.Mesh(tyre, dark); t.rotation.y = Math.PI / 2; w.add(t);
     for (let k = 0; k < 4; k++) { const s = new T.Mesh(spokes, steel); s.rotation.x = k * Math.PI / 4; w.add(s); }
-    g.add(w); wheels.push(w);
+    (z < 0 ? steer : g).add(w); if (z < 0) w.position.z -= AX; wheels.push(w);
   }
-  const tube = (ax, ay, az, bx, by, bz, r = .022, m = frame) => {
+  const tube = (ax, ay, az, bx, by, bz, r = .022, m = frame, to = g) => {
     const a = new T.Vector3(ax, ay, az), b = new T.Vector3(bx, by, bz), len = a.distanceTo(b);
     const mesh = new T.Mesh(new T.CylinderGeometry(r, r, len, 8), m);
     mesh.position.copy(a).add(b).multiplyScalar(.5);
     mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-    g.add(mesh);
+    to.add(mesh);
   };
   // Kadro: arka göbek, pedal, sele borusu, gidon borusu (ön -z)
   tube(0, .36, .52, 0, .4, 0); tube(0, .4, 0, 0, .86, .12); tube(0, .86, .12, 0, .82, -.38);
-  tube(0, .4, 0, 0, .78, -.4); tube(0, .36, -.52, 0, 1.0, -.42, .02, steel); tube(0, .36, .52, 0, .84, .14, .016);
-  tube(-.26, 1.02, -.44, .26, 1.02, -.44, .016, steel); // gidon
-  for (const s of [-1, 1]) { const grip = new T.Mesh(new T.CylinderGeometry(.022, .022, .1, 8), dark); grip.rotation.z = Math.PI / 2; grip.position.set(s * .25, 1.02, -.44); g.add(grip); }
+  tube(0, .4, 0, 0, .78, -.4); tube(0, .36, .52, 0, .84, .14, .016);
+  for (const s of [-1, 1]) { tube(s * .05, .36, -.1, s * .045, .74, -.03, .014, steel, steer); tube(0, 1.06, 0, s * .2, 1.08, .02, .014, steel, steer); tube(s * .2, 1.08, .02, s * .27, 1.07, .1, .014, steel, steer); }
+  tube(-.05, .74, -.03, .05, .74, -.03, .016, steel, steer); tube(0, .74, -.03, 0, 1.06, 0, .02, steel, steer);
+  const grips = [], feet = [];
+  for (const s of [-1, 1]) { const grip = new T.Mesh(new T.CylinderGeometry(.021, .021, .11, 8), dark); grip.rotation.set(Math.PI / 2, 0, -s * .75); grip.position.set(s * .275, 1.07, .12); steer.add(grip); grips.push(grip); }
   const seat = new T.Mesh(new T.BoxGeometry(.13, .05, .26), dark); seat.position.set(0, .92, .16); g.add(seat);
   const basket = new T.Mesh(new T.BoxGeometry(.34, .2, .26), new T.MeshStandardMaterial({ color: 0x2b2d2f, roughness: .6, metalness: .4, wireframe: false }));
-  basket.position.set(0, .9, -.66); g.add(basket);
-  const crank = new T.Mesh(new T.CylinderGeometry(.09, .09, .03, 12), steel); crank.rotation.z = Math.PI / 2; crank.position.set(.05, .4, 0); g.add(crank);
+  basket.position.set(0, .9, -.24); steer.add(basket);
+  const crank = new T.Group(); crank.position.set(0, .4, 0); g.add(crank);
+  const ring = new T.Mesh(new T.CylinderGeometry(.09, .09, .02, 14), steel); ring.rotation.z = Math.PI / 2; ring.position.x = .05; crank.add(ring);
+  for (const s of [-1, 1]) { // kollar ve pedallar
+    tube(s * .07, 0, 0, s * .085, s * .165, 0, .011, steel, crank);
+    const pd = new T.Mesh(new T.BoxGeometry(.1, .022, .085), dark); pd.position.set(s * .135, s * .165, 0); crank.add(pd); feet.push(pd);
+  }
   const fender = new T.Mesh(new T.TorusGeometry(.36, .02, 4, 12, Math.PI * .7), frame); fender.rotation.y = Math.PI / 2; fender.position.set(0, .36, .52); fender.rotation.x = -.3; g.add(fender);
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return { group: g, wheels, radius: .36 };
+  return { group: g, wheels, radius: .36, steer, crank, grips, feet };
 }
 
 function scooterModel(color) {
-  const g = new T.Group(), wheels = [];
+  const g = new T.Group(), wheels = [], steer = new T.Group(), grips = [], feet = [];
+  steer.position.z = -.42; g.add(steer);
   const body = new T.MeshStandardMaterial({ color, roughness: .4, metalness: .3 });
   const dark = new T.MeshStandardMaterial({ color: 0x18191b, roughness: .65 });
   const steel = new T.MeshStandardMaterial({ color: 0x9aa1a6, roughness: .3, metalness: .8 });
@@ -66,19 +75,20 @@ function scooterModel(color) {
     const w = new T.Group(); w.position.set(0, .12, z);
     const t = new T.Mesh(new T.CylinderGeometry(.12, .12, .07, 16), dark); t.rotation.z = Math.PI / 2; w.add(t);
     const hub = new T.Mesh(new T.CylinderGeometry(.06, .06, .075, 10), steel); hub.rotation.z = Math.PI / 2; w.add(hub);
-    g.add(w); wheels.push(w);
+    (z < 0 ? steer : g).add(w); if (z < 0) w.position.z = 0; wheels.push(w);
   }
   const deck = new T.Mesh(new T.BoxGeometry(.17, .06, .74), body); deck.position.set(0, .17, .02); g.add(deck);
   const grip = new T.Mesh(new T.BoxGeometry(.16, .012, .6), dark); grip.position.set(0, .205, .04); g.add(grip);
-  const stem = new T.Mesh(new T.CylinderGeometry(.028, .028, 1.02, 10), body); stem.position.set(0, .66, -.46); stem.rotation.x = -.12; g.add(stem);
-  const bar = new T.Mesh(new T.CylinderGeometry(.018, .018, .52, 8), steel); bar.rotation.z = Math.PI / 2; bar.position.set(0, 1.15, -.52); g.add(bar);
-  for (const s of [-1, 1]) { const h = new T.Mesh(new T.CylinderGeometry(.024, .024, .1, 8), dark); h.rotation.z = Math.PI / 2; h.position.set(s * .24, 1.15, -.52); g.add(h); }
+  const stem = new T.Mesh(new T.CylinderGeometry(.028, .028, 1.02, 10), body); stem.position.set(0, .66, 0); stem.rotation.x = .1; steer.add(stem);
+  const bar = new T.Mesh(new T.CylinderGeometry(.018, .018, .52, 8), steel); bar.rotation.z = Math.PI / 2; bar.position.set(0, 1.16, .05); steer.add(bar);
+  for (const s of [-1, 1]) { const h = new T.Mesh(new T.CylinderGeometry(.024, .024, .1, 8), dark); h.rotation.z = Math.PI / 2; h.position.set(s * .24, 1.16, .05); steer.add(h); grips.push(h); }
+  for (const [x, z] of [[-.035, -.14], [.035, .2]]) { const f = new T.Object3D(); f.position.set(x, .21, z); g.add(f); feet.push(f); } // sol ayak önde, sağ ayak arkada
   const lamp = new T.Mesh(new T.CylinderGeometry(.035, .035, .03, 12), new T.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff0c0, emissiveIntensity: .6 }));
-  lamp.rotation.x = Math.PI / 2; lamp.position.set(0, 1.05, -.56); g.add(lamp);
-  const screen = new T.Mesh(new T.BoxGeometry(.08, .01, .06), new T.MeshStandardMaterial({ color: 0x223344, emissive: 0x3a9bd8, emissiveIntensity: .5 })); screen.position.set(0, 1.165, -.5); g.add(screen);
+  lamp.rotation.x = Math.PI / 2; lamp.position.set(0, 1.05, 0); steer.add(lamp);
+  const screen = new T.Mesh(new T.BoxGeometry(.08, .01, .06), new T.MeshStandardMaterial({ color: 0x223344, emissive: 0x3a9bd8, emissiveIntensity: .5 })); screen.position.set(0, 1.18, .05); steer.add(screen);
   const rear = new T.Mesh(new T.BoxGeometry(.1, .03, .2), body); rear.position.set(0, .25, .46); g.add(rear);
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return { group: g, wheels, radius: .12 };
+  return { group: g, wheels, radius: .12, steer, crank: null, grips, feet };
 }
 
 function stationSign() {
@@ -99,7 +109,7 @@ function stationSign() {
   return g;
 }
 
-export function createRentals({ scene, world, stops, getPlayer, isActive, toast, thirdPerson = () => false }) {
+export function createRentals({ scene, world, stops, getPlayer, isActive, toast, thirdPerson = () => false, setYaw = () => { } }) {
   const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
   const btn = document.createElement('button'); btn.id = 'rent-call'; btn.type = 'button'; btn.hidden = true;
   document.body.append(btn);
@@ -139,6 +149,9 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
   }
 
   let ride = null, near = null, last = null;
+  // anim: binme ve inme canlandırması. vel: -.25…1 arası hız oranı (pedal/gaz ile artar, bırakınca süzülür).
+  let anim = null, vel = 0, pedal = 0, accel = 0, steerNow = 0, crankA = 0, push = 0, pushPh = 0, seat = 0;
+  const ease = x => x * x * (3 - 2 * x), wrap = x => Math.atan2(Math.sin(x), Math.cos(x));
   // ---------------------------------------------------------------- Sahil Zaman Parkuru (İskele -> Bostanlı)
   const CHECKPOINTS = [
     [-20, 40], [-95, 138], [-320, 310], [-610, 485],
@@ -193,15 +206,27 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
   function mount(v) {
     const k = KINDS[v.kind];
     if (!wallet.spend(FEE, k.name + ' kiralama')) { toast(k.name + ' için bakiye yetersiz (' + tl(FEE) + ').'); return; }
-    ride = v; last = null;
+    ride = v; last = null; vel = pedal = accel = steerNow = push = pushPh = seat = 0;
+    // Önce aracın soluna yürünür, sonra bacak atılıp binilir.
+    const p = getPlayer(), sx = v.x - Math.cos(v.yaw) * .52, sz = v.z + Math.sin(v.yaw) * .52;
+    anim = { in: true, t: 0, walk: T.MathUtils.clamp(Math.hypot(sx - p.x, sz - p.z) / 3.2, .2, .7), dur: v.kind === 'bisiklet' ? .95 : .6, from: [p.x, p.z], side: [sx, sz], yaw0: null };
     toast(k.name + ' kiralandı · ' + tl(FEE) + '. İnmek için C.');
   }
   function dismount() {
+    if (!ride || anim) return;
+    const p = getPlayer(), y = ride.yaw, sx = p.x - Math.cos(y) * .6, sz = p.z + Math.sin(y) * .6;
+    vel = pedal = 0;
+    if (!world.canWalk(sx, sz)) { leave(); return; } // solu kapalı: canlandırmasız in
+    if (race) stopRace('Araçtan indin, zaman yarışı iptal edildi.');
+    anim = { in: false, t: 0, walk: 0, dur: ride.kind === 'bisiklet' ? .8 : .5, from: [p.x, p.z], side: [sx, sz] };
+  }
+  function leave(stay = false) {
     if (!ride) return;
     if (race) stopRace('Araçtan indin, zaman yarışı iptal edildi.');
     raceStartBtn.hidden = true;
     const v = ride, p = getPlayer();
-    ride = null;
+    ride = null; anim = null; seat = 0; v.steer.rotation.y = 0;
+    if (stay) { v.lean = 0; v.group.rotation.set(0, v.yaw, 0); toast(KINDS[v.kind].name + ' bırakıldı.'); return; }
     // Aracı oyuncunun sağına bırak (yürünebilir değilse olduğu yerde).
     const yaw = v.yaw, rx = Math.cos(yaw) * .7, rz = -Math.sin(yaw) * .7;
     const x = world.canWalk(p.x + rx, p.z + rz) ? p.x + rx : p.x, z = world.canWalk(p.x + rx, p.z + rz) ? p.z + rz : p.z;
@@ -229,25 +254,46 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
       const v = ride;
       // Taksi, vapur ya da durağa ışınlanma: araç son konumunda kalır.
       if (last && Math.hypot(p.x - last[0], p.z - last[1]) > 25) {
-        const [lx, lz] = last; ride = null;
+        const [lx, lz] = last; ride = null; anim = null; seat = 0; v.steer.rotation.y = 0;
         v.x = lx; v.z = lz; v.group.position.set(lx, world.heightAt(lx, lz), lz); v.group.rotation.set(0, v.yaw, 0);
         toast(KINDS[v.kind].name + ' bırakıldı.');
       }
 
-      if (ride) {
+      if (ride && anim) {
+        const A = anim; A.t += dt; A.yaw0 ??= yaw;
+        if (A.in && A.t < A.walk) {
+          const u = A.t / A.walk; p.x = T.MathUtils.lerp(A.from[0], A.side[0], u); p.z = T.MathUtils.lerp(A.from[1], A.side[1], u); setYaw(A.yaw0 + wrap(v.yaw - A.yaw0) * ease(u));
+        } else {
+          const u = Math.min(1, (A.t - A.walk) / A.dur), k = A.in ? u : 1 - u, on = A.in ? [v.x, v.z] : A.from; seat = k;
+          if (A.in) setYaw(v.yaw);
+          p.x = T.MathUtils.lerp(A.side[0], on[0], ease(k)); p.z = T.MathUtils.lerp(A.side[1], on[1], ease(k));
+          v.lean = -Math.sin(Math.PI * k) * .09; v.group.rotation.set(0, v.yaw, 0); v.group.rotateZ(-v.lean); // ağırlık binince araç hafifçe yatar
+          if (u >= 1) { anim = null; if (A.in) { v.lean = 0; sfx.snap?.(.15); } else leave(true); }
+        }
+        last = [p.x, p.z];
+      } else if (ride) {
         const moved = last ? Math.hypot(p.x - last[0], p.z - last[1]) : 0;
         const turn = Math.atan2(Math.sin(yaw - v.yaw), Math.cos(yaw - v.yaw));
-        v.yaw = yaw;
+        v.yaw = yaw; seat = 1;
         const sp = moved / Math.max(dt, 1e-3);
         v.lean += (T.MathUtils.clamp(-turn / Math.max(dt, 1e-3) * .05 * Math.min(1, sp / 8), -.35, .35) - v.lean) * Math.min(1, dt * 6);
         // Araç oyuncunun biraz önünde: gidon, aşağı bakınca görünür.
         const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
         // 3. şahısta sele karakterin altına gelir; 1. şahısta gidon görünsün diye öne alınır.
-        const off = thirdPerson() ? (v.kind === 'bisiklet' ? .16 : 0) : .25;
+        const off = thirdPerson() ? 0 : .25;
         v.x = p.x + fx * off; v.z = p.z + fz * off;
         v.group.position.set(v.x, world.heightAt(v.x, v.z), v.z);
         v.group.rotation.set(0, yaw, 0); v.group.rotateZ(v.lean);
-        for (const w of v.wheels) w.rotation.x -= moved / v.radius;
+        const go = last && (p.x - last[0]) * fx + (p.z - last[1]) * fz < 0 ? -moved : moved;
+        for (const w of v.wheels) w.rotation.x -= go / v.radius;
+        // Duvara dayanınca hız düşer.
+        if (Math.abs(vel) > .2 && sp < Math.abs(vel) * KINDS[v.kind].speed * .3) vel *= Math.max(0, 1 - dt * 7);
+        const damp = Math.min(1, dt * 7), rate = turn / Math.max(dt, 1e-3);
+        steerNow += (T.MathUtils.clamp(rate * .28 / (1 + sp * .12), -.5, .5) - steerNow) * damp; v.steer.rotation.y = steerNow;
+        accel += (T.MathUtils.clamp((pedal - vel) * 1.4, -1, 1) - accel) * damp;
+        // Pedal yalnız basılınca döner; bırakınca ayaklar durur, araç süzülür.
+        if (v.crank) { if (pedal > .05) crankA += dt * (3.5 + 6.5 * Math.max(0, vel)); else if (go < 0) crankA -= dt * 3; v.crank.rotation.x = -crankA; }
+        push += ((v.kind === 'scooter' && pedal > .05 && vel < .9 ? 1 : 0) - push) * Math.min(1, dt * 9); pushPh = push > .02 ? pushPh + dt / .62 : 0;
         last = [p.x, p.z];
       }
       btn.innerHTML = `<span class="rent-tag">${KINDS[v.kind].name.toLocaleUpperCase('tr')}</span> İn <kbd>C</kbd>`;
@@ -301,6 +347,17 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
 
   return {
     update, toggle,
+    // Girdi → sürüş: W/S hız, A/D direksiyon. Dönen: { f: yön, k: hız oranı, turn: bu karedeki dönüş (radyan) }
+    drive(dt, f, r) {
+      pedal = f > .03 ? Math.min(1, f) : f < -.03 ? -.25 : 0;
+      const up = ride?.kind === 'scooter' ? 1.9 : 1.5, rate = pedal > vel ? 1 / up : pedal < 0 && vel > 0 ? 2.2 : .75;
+      vel += T.MathUtils.clamp(pedal - vel, -rate * dt, rate * dt); if (!pedal && Math.abs(vel) < .02) vel = 0;
+      return { f: Math.sign(vel), k: Math.abs(vel), turn: T.MathUtils.clamp(r, -1, 1) * dt * (.55 + 1.05 * Math.min(1, Math.abs(vel) * 1.6)) };
+    },
+    get mounting() { return !!anim; },
+    get vel() { return ride && !anim ? vel : 0; },
+    // Karakterin sürüş pozu için o anki durum (surus.js)
+    get rider() { return ride ? { v: ride, k: seat, vel: Math.max(0, vel), accel, steer: steerNow, crank: crankA, push, pushPh } : null; },
     get riding() { return !!ride; },
     get speed() { return ride ? KINDS[ride.kind].speed : null; },
     get kind() { return ride?.kind || null; },

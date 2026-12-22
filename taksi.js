@@ -9,7 +9,7 @@ export function fareFor(d){return Math.max(60,Math.round((OPEN+d*PER_M)/5)*5)}
 export function createTaxi({spots,stops,getPlayer,isActive,release,go,toast}){
   const root=document.createElement('div');root.id='taksi';
   root.innerHTML=`
-    <button id="taxi-call" type="button" hidden><span class="taxi-sign">TAKSİ</span> Taksiyle git <kbd>T</kbd></button>
+    <button id="taxi-call" type="button" hidden><span class="taxi-sign">TAKSİ</span> Taksiyle git <kbd>J</kbd></button>
     <dialog aria-label="Taksi çağır">
       <div class="taxi-top"><span>İZMİR TAKSİ · 7/24</span><button class="taxi-close" aria-label="Kapat">×</button></div>
       <h2>Nereye gidelim?</h2>
@@ -85,7 +85,7 @@ export function createTaxi({spots,stops,getPlayer,isActive,release,go,toast}){
   ride.addEventListener('click',()=>{if(trip)trip.t=trip.dur});
   window.addEventListener('keydown',e=>{
     if(dialog.open||trip){if(e.code==='Escape'&&dialog.open)return;if(trip){e.preventDefault();e.stopImmediatePropagation()}return}
-    if(e.code==='KeyT'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&isActive()){e.preventDefault();e.stopImmediatePropagation();open()}
+    if(e.code==='KeyJ'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&isActive()){e.preventDefault();e.stopImmediatePropagation();open()}
   },true);
   return {update,open,get busy(){return !!trip||dialog.open}};
 }

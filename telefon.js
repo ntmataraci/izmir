@@ -1,5 +1,5 @@
 // "İzmir Cepte" Akıllı Telefon Arayüzü:
-// Tab tuşu veya sağ alttaki telefon düğmesiyle açılır.
+// T tuşu veya sağ alttaki telefon düğmesiyle açılır.
 // Sol alttaki dağınık yüzen düğmeleri tek bir telefon menüsünde toplar;
 // İzmir Günlüğü (görevler), Çanta & Gardırop, Cüzdan & İstatistik ve Profil/Kayıt uygulamalarını sunar.
 import { wallet, tl } from './cuzdan.js';
@@ -111,7 +111,7 @@ export function createPhone({
   btn.id = 'phone-btn';
   btn.type = 'button';
   btn.hidden = true;
-  btn.innerHTML = '<span>📱</span><span>İzmir Cepte</span><span class="ph-badge" hidden></span><kbd>Tab</kbd>';
+  btn.innerHTML = '<span>📱</span><span>İzmir Cepte</span><span class="ph-badge" hidden></span><kbd>T</kbd>';
   document.body.append(btn);
 
   const clockHud = document.createElement('div');
@@ -173,7 +173,8 @@ export function createPhone({
     const grid = document.createElement('div');
     grid.className = 'ph-grid';
     const items = [
-      { icon: '🚕', name: 'Taksi Çağır', sub: 'Kısayol: T', fn: () => { dlg.close(); actions.taxi(); } },
+      { icon: '🚕', name: 'Taksi Çağır', sub: 'Kısayol: J', fn: () => { dlg.close(); actions.taxi(); } },
+      { icon: '🦪', name: 'Midye Tezgâhı', sub: 'Kısayol: M (sahilde)', fn: () => { dlg.close(); actions.mussel?.(); } },
       { icon: '🏠', name: 'Eve Git', sub: 'Kısayol: I', fn: () => { dlg.close(); actions.home(); } },
       { icon: '🛋', name: 'Ev Kataloğu', sub: 'Eşya al / diz', fn: () => { dlg.close(); actions.furniture(); } },
       { icon: '🧑', name: 'Karakter', sub: 'Model seç', fn: () => { dlg.close(); actions.character(); } },
@@ -434,7 +435,7 @@ export function createPhone({
   }
 
   window.addEventListener('keydown', e => {
-    if (e.code === 'Tab' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    if (e.code === 'KeyT' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
       if (dlg.open) { e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
       if (canOpen()) { e.preventDefault(); e.stopImmediatePropagation(); open(); }

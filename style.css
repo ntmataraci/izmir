@@ -332,7 +332,9 @@
 @media (prefers-reduced-motion:reduce){.wallet-fly{animation-duration:.01s}}
 /* Midye tezgâhı */
 .ms-ui{position:fixed;inset:0;pointer-events:none;z-index:22}
-.ms-prompt{position:absolute;left:24px;bottom:96px;padding:5px 10px;border-radius:9px;background:rgba(20,30,40,.62);color:#f1efe4;font-size:12px}
+.ms-prompt{position:absolute;left:18px;bottom:96px;display:flex;align-items:center;gap:8px;padding:10px 14px;border:0;border-radius:12px;background:#e8b21a;color:#2a1a08;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;pointer-events:auto;box-shadow:0 6px 18px #0005}
+.ms-prompt[hidden]{display:none}
+.ms-prompt kbd{padding:2px 7px;border-radius:5px;background:#2a1a08;color:#fff;border:0;font:700 12px ui-monospace,monospace}
 .ms-panel{position:absolute;pointer-events:auto;background:rgba(250,247,238,.97);color:#1f2a2e;border-radius:18px;box-shadow:0 14px 44px #0007;padding:16px 18px;font-size:13px}
 .ms-panel[hidden]{display:none}
 .ms-panel h3{margin:2px 0 8px;font-size:19px}

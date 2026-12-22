@@ -32,6 +32,22 @@ export function createChunks({ scene, renderer, coarse = false }) {
     return g.boundingSphere;
   }
 
+  // Nesnenin ekranda seçilebildiği en uzak mesafe: küçük süsler yakında, binalar görüş sınırına kadar.
+  // Dükkân ve ev içleri yalnız önlerinden geçerken çizilir.
+  const mm = new T.Matrix4();
+  function reach(o) {
+    for (let p = o; p; p = p.parent) if (/^Dükkân/.test(p.name)) return 48;
+    let size = o.geometry.boundingSphere?.radius ?? 1;
+    if (!o.geometry.boundingSphere) { o.geometry.computeBoundingSphere(); size = o.geometry.boundingSphere.radius; }
+    if (o.isInstancedMesh) {
+      let k = 0; const step = Math.max(1, Math.floor(o.count / 40));
+      for (let i = 0; i < o.count; i += step) { o.getMatrixAt(i, mm); k = Math.max(k, mm.getMaxScaleOnAxis()); }
+      size *= k || 1;
+    }
+    size *= o.matrixWorld.getMaxScaleOnAxis();
+    return Math.max(50, size * 170);
+  }
+
   // Şehir çapındaki sabit örnek kümesini 200 m'lik karelere böl.
   function split(o) {
     o.updateWorldMatrix(true, false);
@@ -55,7 +71,7 @@ export function createChunks({ scene, renderer, coarse = false }) {
       cell.userData.chunkPart = true;
       o.add(cell); // kaynakla aynı yerde durur; kaynak gizlenirse parçaları da gizlenir
       cells.push(cell);
-      known.add(cell); items.push({ o: cell, c: cell.boundingSphere.center.clone(), r: cell.boundingSphere.radius, mask: cell.layers.mask });
+      known.add(cell); items.push({ o: cell, c: cell.boundingSphere.center.clone(), r: cell.boundingSphere.radius, mask: cell.layers.mask, max: reach(cell) });
     }
     const mask = o.layers.mask; o.layers.mask = 0;
     splits.push({ src: o, cells, mask, version: o.instanceMatrix.version, colorVersion: o.instanceColor?.version ?? -1 });
@@ -87,22 +103,26 @@ export function createChunks({ scene, renderer, coarse = false }) {
         if (r > 300) { if (o.count >= 48 && split(o)) return; return; }
       }
       if (r > 300) return; // zemin, deniz, uzun yollar: her zaman
-      items.push({ o, c: bs.center.clone(), r: bs.radius, mask: o.layers.mask || 1 });
+      items.push({ o, c: bs.center.clone(), r: bs.radius, mask: o.layers.mask || 1, max: reach(o) });
     });
   }
 
   function cull(cam) {
-    const cx = cam.x, cz = cam.z;
+    const cx = cam.x, cz = cam.z, zoom = cam.y > 60 ? 6 : 1; // kuş bakışında geniş tut
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i], o = it.o;
       if (!o.parent) { items.splice(i, 1); continue; } // sahneden çıkarılmış
+      if (it.frozen) o.updateMatrix(); // gizliyken yerinden oynamışsa yakala
       v.copy(it.c).applyMatrix4(o.matrixWorld);
       const r = it.r * o.matrixWorld.getMaxScaleOnAxis();
       const d = Math.hypot(v.x - cx, v.z - cz) - r;
-      const want = d < far ? it.mask : 0;
+      const want = d < Math.min(far, it.max * zoom) ? it.mask : 0;
       if (o.layers.mask !== want) {
         if (o.layers.mask !== 0 && o.layers.mask !== it.mask) it.mask = o.layers.mask; // başka kod katman değiştirdiyse
         o.layers.mask = want;
+        // Gizli nesnenin yerel matrisi her karede yeniden hesaplanmasın.
+        if (!want && o.matrixAutoUpdate) { o.matrixAutoUpdate = false; it.frozen = true; }
+        else if (want && it.frozen) { o.matrixAutoUpdate = true; it.frozen = false; }
       }
     }
   }

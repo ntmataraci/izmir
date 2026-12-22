@@ -1,3 +1,4 @@
+import { createRiderPose } from './surus.js';
 import * as T from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { dress } from './kiyafet.js';
@@ -55,7 +56,7 @@ function prepareMotion(clip) {
 }
 
 // Yürüyüşten koşu: her eklemin salınımını ortalama pozuna göre büyüt.
-function makeRun(walk) {
+export function makeRun(walk) {
   const run = walk.clone(); run.name = 'Run';
   const gain = [[/(Left|Right)UpLeg\.quaternion$/, 1.75], [/(Left|Right)Leg\.quaternion$/, 1.9], [/(Left|Right)Arm\.quaternion$/, 1.6],
     [/(Left|Right)ForeArm\.quaternion$/, 1.5], [/(Left|Right)Foot\.quaternion$/, 1.4]];
@@ -288,10 +289,12 @@ export function createPlayerAvatar({ scene, renderer, getPlayer, eye = 1.65, toa
   }
 
   // ---------------------------------------------------------------- her kare
+  const ridePose = createRiderPose(); let wasRiding = false;
   let last = null, facing = 0, speedS = 0, asked = false;
   const fade = (k, target, dt) => { actor.w[k] += (target - actor.w[k]) * Math.min(1, dt * 8); actor.acts[k].setEffectiveWeight(actor.w[k]); };
-  // walking: yürüme modunda mı; firstOnly: koltuk, olta gibi anlarda 1. şahısa dön; ride: 'bisiklet'|'scooter'|null
-  function update(dt, { walking, firstOnly = false, ride = null, rideYaw = 0, canPick = true }) {
+  // walking: yürüme modunda mı; firstOnly: koltuk, olta gibi anlarda 1. şahısa dön; rider: rentals.rider (araç ve sürüş durumu) ya da null
+  function update(dt, { walking, firstOnly = false, rider = null, canPick = true }) {
+    const ride = rider && rider.k > 0 ? rider.v.kind : null;
     btn.hidden = !walking; viewBtn.hidden = !walking;
     if (walking && !chosen && !asked && canPick) { asked = true; open(); }
     const show = walking && third && !firstOnly && !!actor;
@@ -302,15 +305,17 @@ export function createPlayerAvatar({ scene, renderer, getPlayer, eye = 1.65, toa
     const teleport = moved > 6;
     const sp = teleport ? 0 : moved / Math.max(dt, 1e-3);
     speedS += (sp - speedS) * Math.min(1, dt * 10);
-    if (ride) facing = rideYaw + Math.PI;
+    if (ride) { const t = rider.v.yaw + Math.PI; facing += Math.atan2(Math.sin(t - facing), Math.cos(t - facing)) * (rider.k < 1 ? Math.min(1, dt * 14) : 1); }
     else if (moved > .004 && !teleport) {
       const target = Math.atan2(p.x - last[0], p.z - last[1]);
       facing += Math.atan2(Math.sin(target - facing), Math.cos(target - facing)) * Math.min(1, dt * 12);
     }
     last = [p.x, p.z];
     if (!show) return;
-    holder.position.set(p.x, p.y - eye + (ride === 'bisiklet' ? .12 : ride === 'scooter' ? .2 : 0), p.z);
-    holder.rotation.y = facing;
+    holder.position.set(p.x, p.y - eye, p.z);
+    holder.rotation.set(0, facing, 0);
+    if (wasRiding && !ride) lean.position.set(0, 0, 0);
+    wasRiding = !!ride;
     // Durum: araçta dik dur; koşarken öne eğil.
     const running = !ride && speedS > 3.6, walkingNow = !ride && speedS > .4 && !running;
     const waveOffset = poseMode === 'wave' && !running && !walkingNow ? Math.sin(performance.now() / 160) * .08 : 0;
@@ -323,7 +328,9 @@ export function createPlayerAvatar({ scene, renderer, getPlayer, eye = 1.65, toa
     const natural = actor.stride / actor.dur;
     actor.acts.walk.timeScale = T.MathUtils.clamp(speedS / natural, .6, 2.4);
     actor.acts.run.timeScale = T.MathUtils.clamp(speedS / (natural * 1.9), .8, 3.2);
+    ridePose.restore(actor.root);
     actor.mixer.update(dt);
+    if (ride) ridePose.apply(actor.root, holder, lean, rider);
   }
 
   // ---------------------------------------------------------------- 3. şahıs kamera

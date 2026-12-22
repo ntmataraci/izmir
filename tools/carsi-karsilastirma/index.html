@@ -1,0 +1,18 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Karşıyaka • Çarşı karşılaştırması</title>
+<style>body{background:#101d20;color:ivory;max-width:970px;margin:5vh auto;padding:0 3vw;font:16px system-ui}header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font-size:clamp(19px,4vw,28px)}select{background:#ffda8c;color:#132428;border:none;border-radius:8px;font:inherit;padding:9px}main{position:relative;overflow:hidden;border-radius:12px;margin:12px 0}img{display:block;width:100%}#old,span{position:absolute;inset:0}#old{clip-path:inset(0 50% 0 0)}span{left:50%;border-left:2px solid white}input{width:80%;accent-color:#ffda8c;cursor:ew-resize}</style>
+<header><h1>Kemalpaşa Caddesi</h1><select aria-label="Saat"><option value="dark">Gece</option><option value="street">Altın saat</option></select></header>
+<main><img id="updated" src="finaldark.png" alt="Yeni görünüm"><img id="old" src="basedark.png" alt="Önceki görünüm"><span></span></main>
+<footer>Önce<input type="range" aria-label="Karşılaştırma çizgisi" value="50">Sonra</footer>
+<script>
+const el=q=>document.querySelector(q);
+el('input').oninput=e=>{
+ const x=e.target.value;
+ el('span').style.left=x+'%';
+ el('#old').style.clipPath='inset(0 '+(100-x)+'% 0 0)';
+};
+el('select').onchange=e=>{
+ el('#old').src='base'+e.target.value+'.png';
+ el('#updated').src='final'+e.target.value+'.png';
+};
+</script></html>

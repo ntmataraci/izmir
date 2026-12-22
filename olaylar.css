@@ -58,3 +58,19 @@ body.in-taxi .fame{visibility:hidden}
 .olay-test p{margin:2px 4px 6px;font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#e8b21a;font-weight:700}
 .olay-test button{text-align:left;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.08);color:#eef2e6;font-size:13px}
 .olay-test button:hover,.olay-test button:focus-visible{background:#e8b21a;color:#2a1a08}
+/* 3B olay sahnesi: oyun tam ekran 3B çizilir, bu pencere yalnız yazı ve düğme katmanıdır (olay3b.js) */
+#olay.uc{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;inset:0;border-radius:0;background:none;overflow:hidden}
+#olay.uc::backdrop{background:none;backdrop-filter:none}
+#olay.uc canvas{position:absolute;inset:0;margin:auto;width:min(100vw,177.78dvh);height:auto;background:none}
+#olay.uc header{position:absolute;z-index:2;left:max(18px,env(safe-area-inset-left));bottom:16px;padding:9px 14px;gap:14px;border-radius:12px;background:rgba(12,20,18,.6)}
+#olay.uc header strong{font-size:18px}
+#olay.uc footer{position:absolute;z-index:2;right:18px;bottom:16px;max-width:46vw;padding:10px 14px;border-radius:12px;background:rgba(12,20,18,.6);color:#eef2e6}
+#olay.uc .olay-pad{display:none!important}
+#olay.uc section{z-index:3;background:linear-gradient(180deg,rgba(8,14,12,.2),rgba(8,14,12,.72))}
+#olay.uc section h2{text-shadow:0 4px 24px #000a}
+@media(pointer:coarse){#olay.uc .olay-pad{display:flex!important;position:absolute;z-index:2;left:auto;right:14px;bottom:12px;max-width:min(56vw,460px);justify-content:flex-end!important;background:none!important}#olay.uc .olay-pad button{padding:12px 15px!important;opacity:.92}#olay.uc footer{display:none}}
+/* 3B sahne açıkken gezinti göstergeleri (harita, cüzdan, telefon…) gizlenir */
+body:has(#olay.uc[open]){visibility:hidden}
+body:has(#olay.uc[open]) #world canvas,#olay.uc[open],#toast,body>.tanitim{visibility:visible}
+#olay .olay-pad[hidden],#olay.uc .olay-pad[hidden],#olay .olay-pad button[hidden]{display:none!important}
+body.tanitim-on #olay.uc header,body.tanitim-on #olay.uc footer,body.tanitim-on #olay.uc .olay-pad{display:none!important}

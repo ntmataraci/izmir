@@ -101,7 +101,7 @@ export function contactShadows(scene, count) {
 
 // Profiller metre cinsinden. Her vücut parçasını bütün kalabalık paylaşır.
 function profile(rings, depth) {
-  const shape = new T.LatheGeometry(rings.map(([y, radius]) => new T.Vector2(radius, y)), 12);
+  const shape = new T.LatheGeometry(rings.map(([y, radius]) => new T.Vector2(radius, y)), 7);
   return shape.scale(1, 1, depth);
 }
 
@@ -132,11 +132,11 @@ export function createCrowd(scene, people, pick, lowPower) {
 
   const hidden = new T.Matrix4().makeTranslation(0, -100, 0);
   const fabric = new T.MeshStandardMaterial({ roughness: .92 });
-  const oval = new T.SphereGeometry(1, 12, 9);
+  const oval = new T.SphereGeometry(1, 8, 5); // 45 m ötesi için yeterli
   const parts = [];
   function batch(geometry, count = 1) {
     const mesh = new T.InstancedMesh(geometry, fabric, people.length * count);
-    mesh.castShadow = true;
+    mesh.castShadow = false; // 60 m ötesi: gölgesi seçilmez, maliyeti büyük
     mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.userData.per = count;
@@ -146,7 +146,7 @@ export function createCrowd(scene, people, pick, lowPower) {
   }
   const coat = batch(profile([[0,0],[.01,.15],[.08,.165],[.24,.15],[.41,.185],[.47,.182],[.5,.085],[.5,0]], .72));
   const face = batch(profile([[0,0],[.015,.052],[.065,.085],[.13,.095],[.18,.091],[.215,.068],[.23,0]], 1.05));
-  const neck = batch(oval), hair = batch(oval), nose = batch(oval), eyes = batch(oval, 2);
+  const neck = batch(oval), hair = batch(oval), nose = batch(new T.OctahedronGeometry(1, 0)), eyes = batch(new T.OctahedronGeometry(1, 0), 2);
   const hip = batch(oval);
   const thigh = batch(profile([[-.415,.059],[-.32,.076],[-.13,.095],[-.045,.092],[0,.065]], 1.07), 2);
   const shin = batch(profile([[-.405,.051],[-.31,.058],[-.14,.076],[-.04,.067],[0,.059]], 1.06), 2);
@@ -216,7 +216,14 @@ export function createCrowd(scene, people, pick, lowPower) {
       put(hand,k,sign*.194,elbowY-.249*Math.cos(elbow),elbowZ-.249*Math.sin(elbow),.037,.069,.034,elbow);
     }
   }
+  // Kameranın arkasında kalan insan çizilmez (gölgesi kadraja düşebilsin diye yakın pay bırakılır).
+  const facing = new T.Vector3();
+  function seen(camera, w, margin) {
+    if (!camera) return true;
+    return (w.x-camera.position.x)*facing.x + (w.z-camera.position.z)*facing.z > -margin;
+  }
   function draw(camera, moving) {
+    camera?.getWorldDirection(facing); if (camera && Math.abs(facing.y) > .8) facing.set(0,0,0);
     nearby.length = 0;
     for (const asset of assets) asset.used = 0;
     for (const w of people) {
@@ -236,7 +243,7 @@ export function createCrowd(scene, people, pick, lowPower) {
       const actor = asset.instances[slot] ??= createWalker(scene, asset);
       const { root, mixer, walk, idle } = actor;
       actor.changeClothes(w.look);
-      root.visible = true;
+      root.visible = seen(camera, w, 9);
       root.position.set(w.x, w.y + .005, w.z);
       root.rotation.y = w.yaw;
       const scale = .96 + (w.height - 1) * .65;
@@ -263,7 +270,7 @@ export function createCrowd(scene, people, pick, lowPower) {
       if (w.detailed) continue;
       if (camera) {
         const { x, z } = camera.position;
-        if ((x-w.x)**2 + (z-w.z)**2 > far) continue;
+        if ((x-w.x)**2 + (z-w.z)**2 > far || !seen(camera, w, 2)) continue;
       }
       const s = used++;
       if (owner[s] !== w || w.painted !== paintVersion) { paint(w, s); painted = true; }

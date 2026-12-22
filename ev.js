@@ -355,7 +355,7 @@ export function createHome({ scene, world, toast, canGo = () => false, goHome = 
     const atHome = !!room;
     if (atHome && !wasHome) {
       const n = furnitureCount();
-      toast(n ? `Evine hoş geldin! Evinde ${n} eşya yerleştirilmiş.` : 'Evine hoş geldin! Hol, salon, mutfak, tuvalet ve iki yatak odası. Telefondan (Tab) Ev Kataloğu’nu açıp eşya dizebilirsin.');
+      toast(n ? `Evine hoş geldin! Evinde ${n} eşya yerleştirilmiş.` : 'Evine hoş geldin! Hol, salon, mutfak, tuvalet ve iki yatak odası. Telefondan (T) Ev Kataloğu’nu açıp eşya dizebilirsin.');
     }
     wasHome = atHome;
     if (room !== lastRoom) { lastRoom = room; roomEl.hidden = !room; }

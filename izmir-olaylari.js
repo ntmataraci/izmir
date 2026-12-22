@@ -35,6 +35,7 @@ export function izmirEvents({txt,rr,shoreBackdrop,person}){
       lit=i;flash=.39;sfx.note(i);
     }
     return {
+      get s(){return {lit:flash>0?lit:-1,playing}},
       title:'Sokak müzisyenine eşlik et',sub:'İzmir sokakları · Kulaktan kulağa',
       hint:'Önce dinle, sonra aynı sırayla A S D F tuşlarına bas veya notalara dokun. Üç hata hakkın var.',
       update(dt,inp){
@@ -57,7 +58,8 @@ export function izmirEvents({txt,rr,shoreBackdrop,person}){
           length++;replay();
         }
       },
-      draw(g){
+      draw(g,map){
+        if(!map){
         const sky=g.createLinearGradient(0,0,0,540);
         sky.addColorStop(0,'#211c42');sky.addColorStop(1,'#964d44');
         g.fillStyle=sky;g.fillRect(0,0,960,540);
@@ -66,10 +68,13 @@ export function izmirEvents({txt,rr,shoreBackdrop,person}){
           line(g,i*60,y,(i+1)*60,95+48*Math.sin(Math.PI*(i+1)/16),'#242033',3);
           circle(g,i*60,y+5,14,'#ffbd492b');circle(g,i*60,y+5,5,gold);
         }
+        }
         banner(g,'Tur '+(length-2)+' / 3  ·  '+(playing?'Dinle':'Sıra sende'), 'Hata '+errors+' / 3'+(playing?'':'    '+Math.ceil(10-time)+' sn'));
+        if(!map){
         person(g,144,353,1.35,{shirt:'#368578',pants:'#25303c'});
         circle(g,137,262,25,'#c57b3a');circle(g,162,251,19,'#c57b3a');
         line(g,155,256,236,215,'#673825',13);circle(g,153,255,8,'#372327');
+        }
         label(g,playing?(time<0&&errors?'Tekrar dinle':'Yanan notaları aklında tut'):'Ezginin sırasını tekrarla',520,216,27);
         for(let j=0;j<length;j++)circle(g,520+(j-(length-1)/2)*48,292,13,j<(playing?shown+1:index)?gold:'#352737');
         keys.forEach((key,j)=>{
@@ -89,6 +94,7 @@ export function izmirEvents({txt,rr,shoreBackdrop,person}){
     let round=0,left=36,wait=0;
     const total=()=>[...chosen].reduce((sum,i)=>sum+weights[i],0);
     return {
+      get s(){return {round:Math.min(round,2),chosen,weights,total:total(),order:orders[Math.min(round,2)]}},
       title:'Çarşıda terazinin başına geç',sub:'Karşıyaka · Kuruyemişçi',
       hint:'1–5 tuşlarıyla veya dokunarak ağırlık ekle ve çıkar. Üç siparişi tam tart.',
       update(dt,inp){
@@ -110,23 +116,28 @@ export function izmirEvents({txt,rr,shoreBackdrop,person}){
           wait=.7;sfx.coin(.3);
         }
       },
-      draw(g){
+      draw(g,map){
+        if(!map){
         g.fillStyle='#eddbc1';g.fillRect(0,0,960,540);
         for(let x=0;x<960;x+=96)card(g,x,0,96,106,x%192?'#a83f2f':ivory,9);
+        }
         banner(g,(round+1)+'/3   '+goods[round]+'  ·  '+orders[round]+' g',Math.ceil(left)+' sn');
         const delta=total()-orders[round],tilt=Math.max(-42,Math.min(42,delta*.32));
+        if(!map){
         card(g,468,170,24,207,dark);card(g,390,355,180,26,dark);
         line(g,215,168-tilt,745,168+tilt,'#765029',12);circle(g,480,168,17,gold);
+        }
         for(const k of [-1,1]){
           const x=480+k*265,y=168+k*tilt;
+          if(map){const [a,b]=map(x,y+168);card(g,a-46,b-15,92,30,dark);label(g,(k===1?total():orders[round])+' g',a,b,18);continue}
           for(const d of [-1,1])line(g,x,y,x+d*115,y+117,dark);
           if(k<0)for(let j=0;j<75;j++)circle(g,x+Math.sin(j*2.4)*Math.sqrt(j)*10.6,y+65+j*.63,8,['#b76b36','#7d4726','#829442'][round]);
           else [...chosen].forEach((i,j)=>card(g,x+(j-(chosen.size-1)/2)*39-17,y+79-i*10,34,42+i*10,green,6));
           card(g,x-122,y+114,244,44,'#83562e');
           label(g,(k===1?total():orders[round])+' g',x,y+136);
         }
-        card(g,348,237,264,54,delta?dark:green);
-        label(g,delta?Math.abs(delta)+(delta>0?' g fazla':' g eksik'):'Tamam!',480,264);
+        const dy=map?-145:0;card(g,348,237+dy,264,54,delta?dark:green);
+        label(g,delta?Math.abs(delta)+(delta>0?' g fazla':' g eksik'):'Tamam!',480,264+dy);
         weights.forEach((w,i)=>{
           const x=55+i*172;
           card(g,x,402,162,106,chosen.has(i)?green:dark);
@@ -141,6 +152,7 @@ export function izmirEvents({txt,rr,shoreBackdrop,person}){
     const position=()=>480+336*Math.sin(phase);
     const range=()=>90-success*18;
     return {
+      get s(){return {x:position(),t,freeze,good}},
       title:'Körfezden bir kartpostal',sub:'İskele · Fotoğrafçı',
       hint:'Vapurun bacası iki çizginin arasındayken Boşluk’a bas veya ekrana dokun. Beş pozda üç isabet.',
       update(dt,inp){
@@ -157,7 +169,8 @@ export function izmirEvents({txt,rr,shoreBackdrop,person}){
         if(good&&++success===3)return {win:true,msg:'Üç kare de kartpostallık! Fotoğrafçı baskı ücretinden pay verdi.'};
         if(success+frames<3)return {win:false,msg:'Yeterli poz kalmadı. Bu sefer martılar daha güzel çıktı.'};
       },
-      draw(g){
+      draw(g,map){
+        if(!map){
         shoreBackdrop(g,0,520);
         circle(g,706,158,46,'#fff3bc');
         const x=position(),y=357+3*Math.sin(4*t);
@@ -168,6 +181,7 @@ export function izmirEvents({txt,rr,shoreBackdrop,person}){
         for(let i=-4;i<=4;i++)card(g,x+16*i-6,y-18,12,15,'#214455',2);
         card(g,x-95,y+9,190,24,dark,12);
         for(let j=0;j<4;j++)line(g,x-75+j*7,y+32+j*6,x+72-j*12,y+32+j*6,'#f7f5dcaa',3);
+        }
         const color=freeze>0?(good?'#79ffb3':'#ff705c'):ivory;
         for(const k of [-1,1]){
           const u=480+k*(freeze>0&&good?range()+18:range());

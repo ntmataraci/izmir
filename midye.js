@@ -142,7 +142,8 @@ export function createMusselStall({ onMafia, scene, world, getPlayer, getYaw, se
   const pool = world.mussel?.pool || [];
   const carts = (world.mussel?.spots || []).map(s => s.cart);
   const ui = el('div', 'ms-ui', document.body);
-  const promptEl = el('div', 'ms-prompt', ui); promptEl.hidden = true;
+  const promptEl = el('button', 'ms-prompt', ui); promptEl.type = 'button'; promptEl.hidden = true;
+  promptEl.innerHTML = '🦪 Midye tezgâhı aç <kbd>M</kbd>'; promptEl.onclick = () => { promptEl.blur(); if (state === 'idle' && isActive()) openSetup(); };
   const setup = el('div', 'ms-panel ms-setup', ui); setup.hidden = true;
   const game = el('div', 'ms-panel ms-game', ui); game.hidden = true;
   const summary = el('div', 'ms-panel ms-summary', ui); summary.hidden = true;
@@ -459,7 +460,7 @@ export function createMusselStall({ onMafia, scene, world, getPlayer, getYaw, se
     if (state === 'idle') {
       // İpucu: sahil bandındayken
       const show = isActive() && !!world.shore && (() => { const p = getPlayer(); const s = world.shore(p.x, p.z); return s.d < 22 && !world.isWater(p.x, p.z); })();
-      if (show !== !promptEl.hidden) { promptEl.hidden = !show; promptEl.textContent = 'M: midye tezgâhı aç'; }
+      if (show !== !promptEl.hidden) { promptEl.hidden = !show; }
       return;
     }
     if (state !== 'open') return;
@@ -492,6 +493,7 @@ export function createMusselStall({ onMafia, scene, world, getPlayer, getYaw, se
 
   return {
     update,
+    open() { if (state === 'idle' && isActive()) openSetup(); },
     get busy() { return state !== 'idle'; },
     // Tezgâhı hemen topla (tanıtım videosu için): özet gösterilmez.
     abort() { if (state === 'idle') return; setup.hidden = game.hidden = true; if (state === 'setup') { closeSetup(); return; } closeDay(); },

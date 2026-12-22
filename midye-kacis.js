@@ -13,16 +13,17 @@ export function mafiaGame({shoreBackdrop,person,txt,rr},random=Math.random){
   }
   const box=(g,x,y,w,h,col,r=8)=>{g.fillStyle=col;rr(g,x,y,w,h,r);g.fill()};
   return {
+    get s(){return {gates,scroll,runnerX,lane:(y-287)/99,lead,passed,ready,flash}},
     title:'Midye mafyası',sub:'Sahil · Üç kişi peşinde!',
-    hint:'W / S veya ↑ / ↓ ile şerit değiştir ya da yola dokun. Yeşil geçitlerden kaç. Yakalanırsan cüzdan sıfırlanır.',
+    hint:'A / D veya W / S ile şerit değiştir ya da yola dokun. Yeşil geçitlerden kaç. Yakalanırsan cüzdan sıfırlanır.',
     // Otomatik oyuncu: sıradaki geçidin açık şeridine geçer.
     bot(inp){
       const gate=gates[passed];if(!gate||gate.x-(scroll+runnerX)>520)return;
       if(gate.safe<lane)inp.hit.add('KeyW');else if(gate.safe>lane)inp.hit.add('KeyS');
     },
     update(dt,inp){
-      if(inp.hit.has('KeyW')||inp.hit.has('ArrowUp'))lane=Math.max(0,lane-1);
-      if(inp.hit.has('KeyS')||inp.hit.has('ArrowDown'))lane=Math.min(2,lane+1);
+      if(inp.hit.has('KeyW')||inp.hit.has('ArrowUp')||inp.hit.has('KeyA')||inp.hit.has('ArrowLeft'))lane=Math.max(0,lane-1);
+      if(inp.hit.has('KeyS')||inp.hit.has('ArrowDown')||inp.hit.has('KeyD')||inp.hit.has('ArrowRight'))lane=Math.min(2,lane+1);
       if(inp.mouse.click)lane=Math.max(0,Math.min(2,Math.round((inp.mouse.y-287)/99)));
       y+=Math.sign(laneY(lane)-y)*Math.min(Math.abs(laneY(lane)-y),720*dt);
       if(ready>0){ready-=dt;return}
@@ -37,7 +38,8 @@ export function mafiaGame({shoreBackdrop,person,txt,rr},random=Math.random){
         if(++passed===gates.length)return {win:true,msg:'Kalabalığa karışıp izini kaybettirdin. Aynı siparişe devam edebilirsin.'};
       }
     },
-    draw(g){
+    draw(g,map){
+      if(!map){
       shoreBackdrop(g,scroll,280);
       box(g,0,236,960,304,'#cabca3',0);
       for(let i=0;i<3;i++){
@@ -68,6 +70,7 @@ export function mafiaGame({shoreBackdrop,person,txt,rr},random=Math.random){
       person(g,runnerX,y,.82,{run:true,phase:ph,shirt:'#15735b',stripe:'#ecf2d3',pants:'#243441',hat:'#fff6da'});
       box(g,runnerX-25,y-188,50,26,'#125244');
       txt(g,'SEN',runnerX,y-175,14,'#fff','center',800);
+      }
       box(g,22,15,916,54,'#102e34');
       txt(g,'Midye mafyası    •    '+passed+' / 10 geçit',45,42,20,'#fff','left',750);
       txt(g,'Mesafe  '+Math.max(0,lead).toLocaleString('tr-TR')+' m',905,42,19,'#ffdd81','right',750);

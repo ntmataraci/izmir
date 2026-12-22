@@ -214,7 +214,8 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
   const fleet=[...cars,...parked];
   const colors=fleet.map(c=>new T.Color(c.color));
   const scales=fleet.map((c,i)=>new T.Vector3(1,.966+.108*((i*11)%7)/6,1));
-  const far=[body,details];
+  const far=[body,details],gaze=new T.Vector3();
+  body.castShadow=details.castShadow=false;
   const update=(dt,camera)=>{
     for(const {members,limit} of queues){
       // Her araç için önceki karede öndeki tamponun konumunu kullan.
@@ -245,9 +246,12 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
       c.yaw=Math.atan2(-dz,dx);
     });
     let nearCount=0,farCount=0;
-    const eye=camera.position,range=lowPower?24:52;
+    const eye=camera.position,range=lowPower?24:46,air=eye.y>60;
+    camera.getWorldDirection(gaze);
     for(let i=0;i<fleet.length;i++){
       const {x,z,yaw}=fleet[i];
+      // Arkada kalan ve sisin yuttuğu araçlar çizilmez (gölgesi kadraja düşebilsin diye 9 m pay).
+      if(!air){const ex=x-eye.x,ez=z-eye.z;if(ex*gaze.x+ez*gaze.z<-9||ex*ex+ez*ez>360000)continue;}
       const close=(eye.x-x)**2+(eye.z-z)**2+eye.y**2<range*range;
       const meshes=close?near:far,slot=close?nearCount++:farCount++;
       matrix.makeRotationY(yaw).scale(scales[i]).setPosition(x,.065,z);

@@ -62,15 +62,15 @@ const cuts=[
 export function dress(root,model){
   const outfit=root.getObjectByName('Outfit_original');
   const material=outfit.material=outfit.material.clone();
-  const shirt=new T.Color(),pants=new T.Color(),shoe=new T.Color(),pattern={value:0};
+  const shirt=new T.Color(),pants=new T.Color(),shoe=new T.Color(),stripe=new T.Color(),pattern={value:0};
   const cut=new T.Vector4(...(cuts[model]||cuts[3]));
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{shirt:{value:shirt},pants:{value:pants},shoe:{value:shoe},pattern,cut:{value:cut}});
+    Object.assign(shader.uniforms,{shirt:{value:shirt},pants:{value:pants},shoe:{value:shoe},stripe:{value:stripe},pattern,cut:{value:cut}});
     shader.vertexShader='varying vec3 restPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n restPos=position;');
     shader.fragmentShader=`
       varying vec3 restPos;
-      uniform vec3 shirt,pants,shoe;
+      uniform vec3 shirt,pants,shoe,stripe;
       uniform vec4 cut;
       uniform float pattern;
     `+shader.fragmentShader.replace('#include <map_fragment>',`
@@ -102,6 +102,7 @@ export function dress(root,model){
       else if(pattern<1.5) dye*=1.-.42*max(h,v);
       else if(pattern<2.5) dye=mix(dye,vec3(.06,.09,.14),.72*step(y,cut.z+.17));
       else if(pattern<3.5) dye=mix(dye,vec3(.85,.83,.77),v*.48);
+      else if(pattern<4.5) dye=mix(dye,stripe,step(.5,fract(restPos.x*7.+.25))); // forma: dikey çubuk
       // Ceketin lapeli ve gömlek yakasında orijinal açık kumaşı koru.
       if(cut.x>.57 && y>cut.z+.14 && x<.102) dye=mix(dye,base,smoothstep(.16,.39,luma));
       dye=mix(mix(dye,pants,leg),shoe,boot);
@@ -110,6 +111,6 @@ export function dress(root,model){
     `);
   };
   return look=>{
-    shirt.setHex(look.shirt);pants.setHex(look.pants);shoe.setHex(look.shoe);pattern.value=look.pattern;
+    shirt.setHex(look.shirt);pants.setHex(look.pants);shoe.setHex(look.shoe);pattern.value=look.pattern;if(look.stripe!=null)stripe.setHex(look.stripe);
   };
 }

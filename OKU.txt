@@ -218,7 +218,7 @@ girişinde yükselir ve uzaklaşınca kesilir. Alsancak menüsünden müziği ka
 
 TAKSİ VE TARİHİ ASANSÖR (KARATAŞ)
 Yürüyerek ulaşılamayan bölgelere taksiyle gidilir. Yürürken sol alttaki
-"Taksiyle git" düğmesine bas ya da T tuşunu kullan. Gidebileceğin yerler:
+"Taksiyle git" düğmesine bas ya da J tuşunu kullan. Gidebileceğin yerler:
 Tarihi Asansör, Karşıyaka İskelesi, Alsancak İskelesi ve Konak İskelesi.
 Ücret mesafeye göre hesaplanır (açılış 50 ₺ + metre başına 0,06 ₺, en az 60 ₺)
 ve cüzdandan düşer. Keşif listesindeki "Taksiyle" grubundan da gidebilirsin
@@ -387,3 +387,28 @@ EKRAN YAZILARINI GİZLE (Z / F2)
 1705 SOKAK'TA SOKAK MAÇI (cocuklar.js)
 - No. 26'nın önünde dört çocuk 2'ye 2 top oynar: yeşil (Karşıyaka) ve kırmızı formalılar, iki küçük kale. Pas verir, şut çeker, gol olunca sevinirler; yakındaysan skor yazar.
 - Topa koşarak vurabilirsin. Top ayağına gelince çocuklar 'Abi topu atar mısın?' diye seslenir.
+
+GÖRÜNTÜ HATTI (objektif.js, performans.js)
+- Masaüstünde sahne önce HDR olarak çizilir; ortam gölgesi, ışık taşması, güneş huzmeleri, kenar yumuşatma ve renk düzeni ardından eklenir. Dokunmatik ve düşük güçlü cihazlar sade çizimi kullanır.
+- Kare hızı düşerse yalnız 3B görüntünün iç çözünürlüğü azalır (en az %62); yazılar net kalır. F3 hız göstergesini açar.
+- Derinlik ters-Z ile hesaplanır. Ekran kartında yüzeyler titrer ya da ekran boş kalırsa adrese ?logz ekleyin: eski derinlik yöntemi kullanılır.
+- Gökyüzü (ışık alan bulutlar), deniz ve kıyı kayaları world.js içindedir.
+
+3B ŞEHİR OLAYLARI (olay3b.js, sahne3b.js)
+- 11 olay (taraftar kavgası, kapkaç, kalp masajı, söğüşçü, kayıp çocuk, turist, simitçi, sokak müzisyeni, terazi, vapur fotoğrafı, midye mafyası) tam ekran 3B sahnede oynanır. Kurallar, tuşlar ve ödüller aynıdır.
+- Kurallar olaylar.js, izmir-olaylari.js ve midye-kacis.js içindedir. Oyunun s alanı o anki durumu verir; olay3b.js bu durumu sahneye çevirir. sahne3b.js karakter pozlarını, eşyaları, sahili ve sokağı kurar.
+- Karakter modelleri inmemişse ya da sahne kurulamazsa olay eski 2B çizimle açılır.
+- Midye mafyasında A / D de şerit değiştirir.
+
+BİSİKLET / SCOOTER SÜRÜŞÜ VE TUŞLAR (surus.js)
+- C ile karakter aracın soluna yürür, bacağını atıp biner; tekrar C ile aynı şekilde iner. Eller gidonu, ayaklar pedalı ya da tablayı ters kinematikle izler. Scooterda kalkışta sağ ayakla yerden itilir.
+- W hızlanır, S frenler ve geri gider, A / D gidonu çevirir. Tuş bırakılınca araç süzülerek durur.
+- Telefon (İzmir Cepte) T ile açılır; taksi J oldu.
+- Midye tezgâhı: sahile 22 m'den yakınken sol altta sarı düğme çıkar (M). Telefondaki "Midye Tezgâhı" seni önce sahile götürür.
+
+SOKAK CEPHELERİ, KALDIRIM VE AĞAÇLAR
+- hizala.js: harita sahneye girmeden önce sokağa bakan duvarları her sokak yanında tek çizgiye oturtur, komşu binaların arasındaki dar boşlukları ön yüzde kapatır, tabelaları duvarıyla birlikte taşır. data/karsiyaka_osm.js değişmez; OSM verisi yeniden üretilirse hizalama kendiliğinden tekrar uygulanır.
+- Kilitli kalanlar: İş Bankası ve İpek (meydan.js), cami dükkânları, Pan Kitabevi, 1690 yemek sırası, Evim Pastanesi, Ulvi Başman Sokağı, simge yapılar, Bahçelievler ve Alaybey meydanı.
+- Kemal Paşa Caddesi: iki cephe arası yaklaşık 13 m. Çift kollu siyah fenerler dükkân önünde, bayrak dizileri cepheden cepheye gerilidir (sokak-dokusu.js).
+- Çarşı dışındaki taşıt yollarında bordürlü kaldırım ve kaldırım ağaçları vardır. Kaldırıma yer açmak için bazı dar sokakların taşıt yolu 7,5 m yerine 6 m çizilir.
+- Cephe çizgileri ve kaldırım genişlikleri hesaplanmış yaklaşık değerlerdir, ölçülmüş değildir. Bostanlı, Konak, Alsancak ve Karataş bu adıma dahil değildir.
