@@ -53,7 +53,70 @@ export function foliage(){
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
   const mat=new T.MeshStandardMaterial({map,alphaTest:.46,side:T.DoubleSide,roughness:1});
   leafMats.push(mat);
+  mevsimYapragi(mat);
   return mat;
+}
+// Mevsim değerleri bütün ağaçlarda ortak: yaprak sıklığı, sararma, çiçek, dallardaki kar (mevsim.js yumuşakça değiştirir).
+export const agacMevsimi={sik:{value:1},sari:{value:0},cicek:{value:0},kar:{value:0}};
+function dalDokusu(){
+  const c=document.createElement('canvas'),g=c.getContext('2d'),rnd=randomSequence(77);
+  c.width=c.height=512;g.lineCap='round';
+  const dal=(x,y,a,len,w)=>{
+    if(w<1.6||len<9)return;
+    const X=x+Math.cos(a)*len,Y=y+Math.sin(a)*len;
+    g.strokeStyle='hsl('+(27+rnd()*9)+',19%,'+(25+rnd()*11)+'%)';g.lineWidth=w;
+    g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+Math.cos(a+.2)*len*.5,y+Math.sin(a+.2)*len*.5,X,Y);g.stroke();
+    const n=2+(rnd()<.55?1:0);
+    for(let i=0;i<n;i++)dal(X,Y,a+(i-(n-1)/2)*(.52+rnd()*.3)+(rnd()-.5)*.25,len*(.7+rnd()*.16),w*.7);
+  };
+  for(let i=0;i<7;i++)dal(256,300,-Math.PI/2+(i-3)*.62+(rnd()-.5)*.2,62+rnd()*18,9.5-Math.abs(i-3)*.9);
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;
+}
+let dallar=null;
+// Yaprak dokusu küçük hücrelere bölünür: hücreler mevsime göre düşer (altından ince dallar görünür), sararır ya da çiçek açar.
+// Yere yakın çit ve çalılar (y < 1,6 m) her mevsim yeşil kalır.
+const YAPRAK_GLSL=`
+  float yh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  vec4 mevsimYaprak(vec4 c,vec2 uv){
+    vec2 h=floor(uv*46.);float a=yh(h+vAgac.x*97.),b=yh(h*1.7+vAgac.x*31.+9.);
+    float yuksek=vAgac.z,sik=mix(1.,agacSik,yuksek);
+    vec4 d=texture2D(dalDoku,uv);d.rgb=mix(d.rgb,vec3(.86,.9,.95),agacKar*.62*yuksek);
+    // Bazı ağaçlar yaprağını erken döker.
+    float kal=sik+(vAgac.y-.5)*.3*(1.-sik)*sik*4.;
+    if(a>kal){if(yuksek<.5)c.a=0.;else c=d;return c;}
+    float l=dot(c.rgb,vec3(.3,.59,.11));
+    if(yuksek>.5&&agacSari>.001){
+      float t=vAgac.y;
+      vec3 r=t<.42?mix(vec3(1.,.66,.10),vec3(.95,.45,.07),b):t<.7?mix(vec3(.93,.36,.07),vec3(.68,.16,.05),b):t<.86?mix(vec3(.70,.42,.16),vec3(.95,.62,.14),b):mix(vec3(.42,.5,.14),vec3(.95,.7,.14),b);
+      c.rgb=mix(c.rgb,r*clamp(l*6.2,.28,1.5),agacSari*smoothstep(0.,.25,agacSari*1.25-b*.25));
+    }
+    if(yuksek>.5&&agacCicek>.001&&vAgac.y<.62){
+      // Küçük yuvarlak çiçekler
+      vec2 cu=uv*34.,ch=floor(cu);float cb=yh(ch*1.3+vAgac.x*53.);
+      vec2 cp=fract(cu)-.5-(vec2(yh(ch+3.7),yh(ch+8.1))-.5)*.34;
+      float cr=.5-.16*yh(ch+5.5),ac=step(cb,agacCicek*(vAgac.y<.12?1.:.6))*(1.-smoothstep(cr-.12,cr,length(cp)));
+      vec3 r=vAgac.y<.12?vec3(.80,.22,.50):vAgac.y<.38?vec3(1.,.74,.83):vec3(1.,.97,.93);
+      c.rgb=mix(c.rgb,r*clamp(.62+l*2.4,.6,1.08),ac);
+    }
+    c.rgb=mix(c.rgb,vec3(.88,.92,.96),agacKar*.4*step(.55,b));
+    return c;
+  }
+`;
+export function mevsimYapragi(mat){
+  dallar??=dalDokusu();
+  mat.customProgramCacheKey=()=> 'mevsim-yaprak';
+  mat.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,{dalDoku:{value:dallar},agacSik:agacMevsimi.sik,agacSari:agacMevsimi.sari,agacCicek:agacMevsimi.cicek,agacKar:agacMevsimi.kar});
+    s.vertexShader='varying vec3 vAgac;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vAgac=vec3(.3,.5,0.);
+      #ifdef USE_INSTANCING
+        vec3 yer=instanceMatrix[3].xyz;
+        // x: yaprak kümesi, y: ağacın kendisi (yakın kümeler aynı tonu alır), z: ağaç mı çalı mı
+        vAgac=vec3(fract(sin(dot(yer,vec3(12.99,78.23,37.7)))*4375.85),clamp(.5+.4*(sin(yer.x*.23+yer.z*.11)+sin(yer.z*.29-yer.x*.17)),0.,1.),step(1.6,yer.y));
+      #endif`);
+    s.fragmentShader='varying vec3 vAgac;uniform sampler2D dalDoku;uniform float agacSik,agacSari,agacCicek,agacKar;\n'+YAPRAK_GLSL+
+      s.fragmentShader.replace('#include <map_fragment>','diffuseColor*=mevsimYaprak(texture2D(map,vMapUv),vMapUv);');
+  };
 }
 // Mevsim seçimi ağaç yapraklarının rengini buradan değiştirir.
 export const leafMats=[];

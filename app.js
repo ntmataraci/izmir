@@ -3,13 +3,14 @@ import {boatShop} from './kayik-satis.js';
 import {createRockMusic} from './bar-muzigi.js';
 import {createTransit} from './sefer.js';
 import {PORTS} from './iskeleler.js';
-import {AX,AZ} from './alsancak.js';
+import {AX,AZ,quayShore} from './alsancak.js';
 import {createShine} from './boya-oyunu.js';
 import * as T from './vendor/three.module.min.js';
 import {createWorld} from './world.js';
 import {STOPS,TOUR,BAZAAR_TOUR,FOOD_TOUR,CAMI_TOUR,ALAYBEY_TOUR,SCHOOL_TOUR,CROSSING_TOUR,NEIGHBORHOOD,closestStop,KARSIYAKA_STOPS} from './route.js';
 import {KORDON} from './data/kordon_osm.js';
 import {loadCharacters} from './karakter.js';
+import {createSnowFight} from './kar-topu.js';
 import {createLens} from './objektif.js';
 import {createVisuals} from './gorsel.js';
 import {createRentals} from './bisiklet.js';
@@ -56,9 +57,11 @@ const coarse=matchMedia('(pointer: coarse)').matches;
 const keys=new Set();
 let world,renderer,camera,characters=null,gmap=null,visuals=null,rentals=null,avatar=null,collide=null,profile=null,phone=null;
 let visited=new Set();
-let perf=null,chunks=null,esya=null,evim=null,radar=null,balloon=null,sailing=null,shop=null,transit=null,lens=null,inter=null,fishing=null,hoops=null,shine=null,walletUI=null,stall=null,lift=null,taxi=null,events=null,eventStage=null,pets=null,kidsMatch=null,bookNotes=null,culture=null,photoMode=null;
+let perf=null,chunks=null,esya=null,evim=null,radar=null,balloon=null,sailing=null,shop=null,transit=null,lens=null,inter=null,fishing=null,hoops=null,karTopu=null,shine=null,walletUI=null,stall=null,lift=null,taxi=null,events=null,eventStage=null,pets=null,kidsMatch=null,bookNotes=null,culture=null,photoMode=null;
 const updateSong=createStreetSong($('dario-toggle'),(...a)=>toast(...a));
 let mode='overview',currentStop=0,hasStarted=false,lightIndex=0;
+// glance: koşarken ya da sürerken kameranın karakter yönünden (yaw) sapması. Karakter düz gider, yalnız bakış döner.
+let glance=0,going=false,seenYaw=Math.PI;
 let yaw=Math.PI,pitch=0,elapsed=0,walkingDistance=0;
 let tour=null,transition=null,lastTime=0,lastUI=0,pointer=null,toastTimer;
 const player=new T.Vector3().fromArray(STOPS[0].position);
@@ -139,7 +142,7 @@ try{
       onWin:()=>profile.recordEventWin(),
       onOffer:()=>{if(mode==='walk'&&!reducedMotion)pitch=Math.min(1,pitch+.03);},
       isHud:()=>!sailing?.active&&mode==='walk'&&!tour&&!phone?.busy,
-      isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!transit?.busy&&!stall?.busy&&!hoops?.busy&&!shine?.busy&&!inter?.seat&&!lift?.busy&&!taxi?.busy&&!phone?.busy&&
+      isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!transit?.busy&&!stall?.busy&&!hoops?.busy&&!karTopu?.busy&&!shine?.busy&&!inter?.seat&&!lift?.busy&&!taxi?.busy&&!phone?.busy&&
         (!fishing||fishing.state==='none')&&app.classList.contains('menu-closed')&&!document.querySelector('dialog[open]'),
       release:()=>{keys.clear();pointer=null;resetJoystick();container.classList.remove('dragging');resumeWalk()},
       where:()=>{
@@ -150,7 +153,7 @@ try{
       }});
   }
   transit=createTransit({world,camera,player,reducedMotion,toast,
-    active:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!hoops?.busy&&!inter?.seat&&!shine?.busy&&!fishing?.busy&&!stall?.busy&&!phone?.busy&&
+    active:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!hoops?.busy&&!karTopu?.busy&&!inter?.seat&&!shine?.busy&&!fishing?.busy&&!stall?.busy&&!phone?.busy&&
       app.classList.contains('menu-closed')&&!document.querySelector('dialog[open]'),
     release:()=>{keys.clear();pointer=null;resetJoystick();container.classList.remove('dragging');resumeWalk()},
     arrive:(back,key)=>{
@@ -165,7 +168,7 @@ try{
   if(rideLink==='vapur'||rideLink==='metro')goToTerminal(rideLink==='metro');
   // Tezgâhtayken şehir ve diğer oyunların girdi döngüsü durur.
   shine=createShine({player,reducedMotion,
-    isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!hoops?.busy&&!stall?.busy&&!phone?.busy&&(!fishing||fishing.state==='none')&&!inter?.seat&&
+    isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!hoops?.busy&&!karTopu?.busy&&!stall?.busy&&!phone?.busy&&(!fishing||fishing.state==='none')&&!inter?.seat&&
       app.classList.contains('menu-closed')&&!document.querySelector('dialog[open]'),
     release:()=>{keys.clear();resetJoystick();pointer=null;container.classList.remove('dragging');resumeWalk()}});
   // Sahilde kendi midye tezgâhın (M). Tezgâhtayken tuşların hepsini o alır, bu yüzden önce kurulur.
@@ -173,12 +176,16 @@ try{
     onMafia:()=>events?.startMafia(),
     getPeriod:()=>world.getTimeInfo().period,
     setPose:(x,z,y,p)=>{player.x=x;player.z=z;player.y=world.heightAt(x,z)+EYE;yaw=y;pitch=p;keys.clear()},
-    isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!hoops?.busy&&!shine?.busy&&!inter?.seat&&!phone?.busy&&(!fishing||fishing.state==='none')&&!document.querySelector('dialog[open]')});
+    isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!hoops?.busy&&!karTopu?.busy&&!shine?.busy&&!inter?.seat&&!phone?.busy&&(!fishing||fishing.state==='none')&&!document.querySelector('dialog[open]')});
   // Alaybey basket sahası: serbest atış düellosu.
   hoops=createFreeThrow({scene:world.scene,camera,court:world.court,getPlayer:()=>player,toast,
     onWin:()=>profile.recordBasketballWin(),
     setPose:(x,z,y,p)=>{player.x=x;player.z=z;player.y=world.heightAt(x,z)+EYE;yaw=y;pitch=p;keys.clear()},
     isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!stall?.busy&&!phone?.busy&&!document.querySelector('dialog[open]')});
+  // Kışın sahil durağının yanında kar topu savaşı (kar-topu.js).
+  karTopu=createSnowFight({scene:world.scene,camera,world,getPlayer:()=>player,toast,EYE,
+    setPose:(x,z,y,p)=>{player.x=x;player.z=z;player.y=world.heightAt(x,z)+EYE;yaw=y;pitch=p;keys.clear()},
+    isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!stall?.busy&&!hoops?.busy&&!balloon?.busy&&!shine?.busy&&!inter?.seat&&!rentals?.riding&&!phone?.busy&&!photoMode?.busy&&(!fishing||fishing.state==='none')&&!document.querySelector('dialog[open]')});
   // Kıyıda balık tutma (O: olta at). Boşluk tuşunu satıcılardan önce dinler.
   fishing=createFishing({getBoat:()=>sailing.tackle,scene:world.scene,camera,world,getPlayer:()=>player,toast,quick:new URLSearchParams(location.search).get('balik')==='hizli',
     onCatch:(kind,deep)=>profile.recordFish(kind,deep),
@@ -193,7 +200,7 @@ try{
   // Cüzdan: balık satışı ve basket kazandırır, yeme içme harcatır.
   walletUI=createWalletUI(()=>mode==='walk'&&!tour);
   // Yürüyerek ulaşılamayan bölgeler: taksi (J) ve Karataş'ta Tarihi Asansör (B).
-  const free=()=>!sailing?.active&&mode==='walk'&&!tour&&!transit?.busy&&!stall?.busy&&!hoops?.busy&&!balloon?.busy&&!shine?.busy&&!inter?.seat&&!phone?.busy&&!photoMode?.busy&&
+  const free=()=>!sailing?.active&&mode==='walk'&&!tour&&!transit?.busy&&!stall?.busy&&!hoops?.busy&&!karTopu?.busy&&!balloon?.busy&&!shine?.busy&&!inter?.seat&&!phone?.busy&&!photoMode?.busy&&
     (!fishing||fishing.state==='none')&&app.classList.contains('menu-closed')&&!document.querySelector('dialog[open]');
   const releaseInput=()=>{keys.clear();pointer=null;resetJoystick();container.classList.remove('dragging');resumeWalk()};
   lift=createLiftRide({scene:world.scene,getPlayer:()=>player,getView:()=>({yaw,pitch}),toast,eye:EYE,
@@ -291,7 +298,7 @@ try{
   });
   renderer.setAnimationLoop(animate);
   loadCharacters(world).then(c=>{characters=c}).catch(err=>console.warn('Karakterler yüklenemedi:',err));
-  window.__tourDebug={lens:()=>lens,stage:()=>eventStage,events:()=>events,getState:()=>({mode,currentStop,position:player.toArray(),yaw,pitch,visited:[...visited],tour:tour?{segment:tour.segment,paused:tour.paused}:null,stats:world.stats,orbit:{theta:orbit.theta,phi:orbit.phi,radius:orbit.radius,target:orbit.target.toArray()}}),canWalk:(x,z)=>world.canWalk(x,z),gotoStop:i=>gotoStop(i),setOrbit:o=>{Object.assign(orbit,{theta:o.theta??orbit.theta,phi:o.phi??orbit.phi,radius:o.radius??orbit.radius});if(o.target)orbit.target.fromArray(o.target)},setLight:i=>{lightIndex=i;world.setLighting(i)},look:(y,p)=>{yaw=y;pitch=p},place:(x,z)=>{player.x=x;player.z=z},visuals:()=>visuals?.stats,balloon:()=>balloon&&{...balloon.state,busy:balloon.busy},balloonGame:()=>balloon,home:()=>evim?.state,homeGo:k=>{evim.teleport(player,k,EYE);return evim.state},homeWalk:(du,dv,n)=>evim.walkLocal(player,du,dv,n,EYE),esya:()=>esya,kids:()=>world.kids?.state,mods:()=>({radar,evim,esya,balloon,rentals,avatar,collide,visuals,world,renderer}),radar:()=>radar&&{zoom:radar.zoom,tiles:radar.tiles},rentals:()=>rentals&&{riding:rentals.riding,kind:rentals.kind,stations:rentals.stations,near:rentals.vehicles.map(v=>[v.kind,+v.x.toFixed(1),+v.z.toFixed(1)]).slice(0,8)},rent:()=>rentals?.toggle(),avatar:()=>avatar?.state,pickAvatar:id=>avatar?.open(),world:()=>world,collide:()=>collide,shops:()=>world.interactions.spots.filter(s=>s.kind.startsWith('dukkan-')).map(s=>({title:s.title,x:s.x,z:s.z,nx:s.npc.x,nz:s.npc.z})),olay:id=>events?.force(id),teklif:id=>events?.offer(id)};
+  window.__tourDebug={lens:()=>lens,stage:()=>eventStage,events:()=>events,getState:()=>({mode,currentStop,position:player.toArray(),glance,yaw,pitch,visited:[...visited],tour:tour?{segment:tour.segment,paused:tour.paused}:null,stats:world.stats,orbit:{theta:orbit.theta,phi:orbit.phi,radius:orbit.radius,target:orbit.target.toArray()}}),canWalk:(x,z)=>world.canWalk(x,z),gotoStop:i=>gotoStop(i),setOrbit:o=>{Object.assign(orbit,{theta:o.theta??orbit.theta,phi:o.phi??orbit.phi,radius:o.radius??orbit.radius});if(o.target)orbit.target.fromArray(o.target)},setLight:i=>{lightIndex=i;world.setLighting(i)},look:(y,p)=>{yaw=y;pitch=p},place:(x,z)=>{player.x=x;player.z=z},visuals:()=>visuals?.stats,balloon:()=>balloon&&{...balloon.state,busy:balloon.busy},balloonGame:()=>balloon,home:()=>evim?.state,homeGo:k=>{evim.teleport(player,k,EYE);return evim.state},homeWalk:(du,dv,n)=>evim.walkLocal(player,du,dv,n,EYE),esya:()=>esya,kids:()=>world.kids?.state,mods:()=>({radar,evim,esya,balloon,rentals,avatar,collide,visuals,world,renderer}),radar:()=>radar&&{zoom:radar.zoom,tiles:radar.tiles},rentals:()=>rentals&&{riding:rentals.riding,kind:rentals.kind,stations:rentals.stations,near:rentals.vehicles.map(v=>[v.kind,+v.x.toFixed(1),+v.z.toFixed(1)]).slice(0,8)},rent:()=>rentals?.toggle(),avatar:()=>avatar?.state,pickAvatar:id=>avatar?.open(),world:()=>world,karakterler:()=>characters,karTopu:()=>karTopu,collide:()=>collide,shops:()=>world.interactions.spots.filter(s=>s.kind.startsWith('dukkan-')).map(s=>({title:s.title,x:s.x,z:s.z,nx:s.npc.x,nz:s.npc.z})),olay:id=>events?.force(id),teklif:id=>events?.offer(id)};
 }catch(error){showError(error)}
 
 function setWalkMenu(open){
@@ -334,7 +341,7 @@ function updateLiveMapLink(){
     el.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(s.query);
     el.title='Gerçek konumu Google Haritalar\'da aç';
   }else if(mode==='walk'){
-    el.href=streetViewUrl(player.x,player.z,yaw,pitch);
+    el.href=streetViewUrl(player.x,player.z,yaw+glance,pitch);
     el.title='Bulunduğun konumu Google Street View ile aç';
   }else{
     const p=STOPS[currentStop];
@@ -503,7 +510,7 @@ function setup(){
     e.stopPropagation();
     const b=e.target.closest('button[data-v]');if(!b)return;
     if(b.parentElement.dataset.group==='isik')applyLight(Number(b.dataset.v)-1);
-    else if(b.parentElement.dataset.group==='mevsim')applyWeather(b.dataset.v);else applyWeather(undefined,b.dataset.v);
+    else if(b.parentElement.dataset.group==='mevsim'){applyWeather(b.dataset.v);if(b.dataset.v==='kis')toast('Kış geldi! Sahil durağının yanında kar topu savaşı var.')}else applyWeather(undefined,b.dataset.v);
   });
   document.addEventListener('click',()=>{if(!weatherPanel.hidden)closeWeather()});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!weatherPanel.hidden)closeWeather()});
@@ -579,7 +586,7 @@ function setupInput(){
   container.addEventListener('pointerdown',e=>{
     if((e.button!==0&&e.button!==2)||pointer)return;
     resumeWalk();
-    container.setPointerCapture(e.pointerId);pointer={id:e.pointerId,x:e.clientX,y:e.clientY,pan:mode==='overview'&&(e.button===2||e.shiftKey)};container.classList.add('dragging');
+    container.setPointerCapture(e.pointerId);pointer={id:e.pointerId,free:e.button===0&&e.pointerType!=='touch',x:e.clientX,y:e.clientY,pan:mode==='overview'&&(e.button===2||e.shiftKey)};container.classList.add('dragging');
   });
   container.addEventListener('pointermove',e=>{
     if(!pointer||e.pointerId!==pointer.id)return;
@@ -591,7 +598,12 @@ function setupInput(){
       orbit.target.z=T.MathUtils.clamp(orbit.target.z-(sz*dx-fz*dy)*k,-780,420);
     }
     else if(mode==='overview'){orbit.theta-=dx*.006;orbit.phi=T.MathUtils.clamp(orbit.phi-dy*.005,.22,1.35)}
-    else {yaw-=dx*.0038;pitch=T.MathUtils.clamp(pitch-dy*.0038,-1.1,1.12)}
+    else {
+      // Sol tuş: hareket halindeyken yalnız bakış döner. Sağ tuş ve dokunmatik ekran: karakterin yönü de döner.
+      if(pointer.free&&(going||glance||rentals?.riding))glance-=dx*.0038;
+      else{const same=yaw===seenYaw;yaw-=dx*.0038;if(same)seenYaw=yaw}
+      pitch=T.MathUtils.clamp(pitch-dy*.0038,-1.1,1.12);
+    }
   });
   const release=e=>{if(pointer?.id===e.pointerId){pointer=null;container.classList.remove('dragging')}};
   container.addEventListener('pointerup',release);container.addEventListener('pointercancel',release);container.addEventListener('lostpointercapture',release);
@@ -617,8 +629,17 @@ function moveJoystick(e){
 }
 function resetJoystick(){joy.x=joy.y=0;joy.pointerId=null;$('joystick-knob').style.transform='translate(0,0)'}
 let stepAcc=0,tramBellCool=0;
+function settleGlance(dt){
+  if(pointer?.free||!glance)return;
+  glance=wrap(glance);
+  if(going||rentals?.riding){
+    // Bırakınca kamera yumuşakça karakterin arkasına döner; duran araçta bakış olduğu yerde kalır.
+    if(going)glance=Math.abs(glance)<.002?0:glance*Math.exp(-dt*4.5);
+  }else{yaw+=glance;glance=0} // ayakta dururken bakılan yön korunur
+}
 function updatePlayer(dt){
-  if(tour){updateTour(dt);return}
+  going=false;
+  if(tour){going=!tour.paused;updateTour(dt);return}
   if($('help-dialog').open||document.querySelector('dialog[open]'))return;
   if(keys.has('KeyQ'))yaw+=dt*1.5;if(keys.has('KeyE'))yaw-=dt*1.5;
   let f=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-joy.y;
@@ -630,7 +651,7 @@ function updatePlayer(dt){
   }
   let len=Math.hypot(f,r);
   if(len>=.03)transit.stopWalk();
-  if(app.classList.contains('menu-closed')&&transit.guideStep(dt))return;
+  if(app.classList.contains('menu-closed')&&transit.guideStep(dt)){going=true;return}
   if(fishing?.busy||hoops?.busy||balloon?.busy||stall?.busy||lift?.busy||taxi?.busy)return; // balık çekerken yerinde dur
   // Otururken yürümeye başlamak ayağa kaldırır; ışınlanınca oturma biter.
   const seat=inter?.seat;
@@ -643,6 +664,7 @@ function updatePlayer(dt){
   let ridePower=1;
   if(rentals?.riding){const d=rentals.drive(dt,f,r);yaw-=d.turn;f=d.f;r=0;ridePower=d.k;len=d.k;if(len<.005)ambience?.setRideSpeed?.(0)}
   if(len<(rentals?.riding?.005:.03))return;
+  going=true;
   if(len>1){f/=len;r/=len}
   // Karakter hep koşar; Shift ile yavaş yürür. Kiralık araçta aracın hızı (Shift ile biraz hızlanır).
   const shift=keys.has('ShiftLeft')||keys.has('ShiftRight');
@@ -672,7 +694,7 @@ function updatePlayer(dt){
     }
   }
 }
-const firstOnly=()=>!!(inter?.seat||fishing?.busy||hoops?.busy||balloon?.busy||stall?.busy||shine?.busy||lift?.busy||sailing?.active||events?.busy);
+const firstOnly=()=>!!(inter?.seat||karTopu?.busy||fishing?.busy||hoops?.busy||balloon?.busy||stall?.busy||shine?.busy||lift?.busy||sailing?.active||events?.busy);
 function updateCamera(dt){
   const baseFov=coarse?62:56;
   const near26=mode==='walk'&&!evim?.zone(player.x,player.z)?1-T.MathUtils.smootherstep(Math.hypot(player.x-231.3,player.z+1028.4),3,19):0;
@@ -684,23 +706,25 @@ function updateCamera(dt){
     camera.lookAt(orbit.target);
     world.focus(orbit.target.x,orbit.target.z,T.MathUtils.clamp(orbit.radius*.55,120,560));
   }else{
-    updatePlayer(dt);
+    if(yaw!==seenYaw)glance=0; // ışınlanma, koltuk ya da oyun yönü değiştirdi
+    updatePlayer(dt);settleGlance(dt);seenYaw=yaw;
+    const view=yaw+glance;
     if(sailing?.active)sailing.view();
     else {
       // 3. şahıs: karakterin omzunun arkasından bak (koltuk, olta gibi anlarda 1. şahıs).
-      if(avatar?.thirdPerson&&!firstOnly())avatar.placeCamera(camera,yaw,pitch,dt,(x,z)=>evim?.zone(x,z)?evim.clear(x,z):world.canWalk(x,z)&&!collide?.carAt(x,z),!!rentals?.riding);
+      if(avatar?.thirdPerson&&!firstOnly())avatar.placeCamera(camera,view,pitch,dt,(x,z)=>evim?.zone(x,z)?evim.clear(x,z):world.canWalk(x,z)&&!collide?.carAt(x,z),!!rentals?.riding);
       else{
       camera.position.copy(player);
-      lookTarget.set(player.x-Math.sin(yaw)*Math.cos(pitch),player.y+Math.sin(pitch),player.z-Math.cos(yaw)*Math.cos(pitch));
+      lookTarget.set(player.x-Math.sin(view)*Math.cos(pitch),player.y+Math.sin(pitch),player.z-Math.cos(view)*Math.cos(pitch));
       camera.lookAt(lookTarget);
       }
       collide?.applyShake(camera,reducedMotion);
       const reach=player.z< -810?25:36;
-      world.focus(player.x-Math.sin(yaw)*reach,player.z-Math.cos(yaw)*reach,reach*2);
+      world.focus(player.x-Math.sin(view)*reach,player.z-Math.cos(view)*reach,reach*2);
     }
   }
   camera.updateMatrixWorld();
-  const direction=mode==='overview'?orbit.theta:yaw;
+  const direction=mode==='overview'?orbit.theta:yaw+glance;
   $('compass-needle').style.transform=`rotate(${-direction*180/Math.PI}deg)`;
 }
 
@@ -789,16 +813,16 @@ function drawMinimap(){
 
 async function toggleSound(notify=true){
   try{
-    if(!ambience){ambience=createAmbience({shore:(x,z)=>world.shore(x,z)});ambience.setWind(seaRough)}
+    if(!ambience){ambience=createAmbience({shore:(x,z)=>{const s=world.shore(x,z),q=quayShore(x,z);return q.d<s.d?q:s},crowd:()=>world.crowd()});ambience.setWind(seaRough)}
     const on=await ambience.toggle();
     icon('sound-toggle',on?'sound':'mute');$('sound-toggle').setAttribute('aria-pressed',String(on));$('sound-toggle').setAttribute('aria-label',on?'Ortam sesini kapat':'Ortam sesini aç');
-    if(notify)toast(on?'Ortam sesi açık · Dalga, motor ve şehir sesleri':'Ortam sesi kapalı');
+    if(notify)toast(on?'Ortam sesi açık · Kıyıda dalga, çarşıda kalabalık':'Ortam sesi kapalı');
   }catch{toast('Ses başlatılamadı. Tarayıcının ses izinlerini kontrol edebilirsin.')}
 }
 function updateAmbience(now){
   if(!ambience?.on)return;
   const e=camera.matrixWorld.elements,x=mode==='walk'?player.x:camera.position.x,z=mode==='walk'?player.z:camera.position.z;
-  ambience.update(x,z,-e[8],-e[10],world.lightPresets[lightIndex].night,now,sailing?.sound);
+  ambience.update(x,z,-e[8],-e[10],world.lightPresets[lightIndex].night,now,sailing?.sound,mode==='walk'?player.y:camera.position.y);
 }
 
 let firstFrame=true;
@@ -817,8 +841,8 @@ function animate(now){
     transit.updateRide(dt);
   }else{
     updateCamera(dt);world.update(elapsed,reducedMotion,camera);
-    inter?.update(dt);fishing?.update(dt);hoops?.update(dt);stall?.update(dt);lift?.update(dt);taxi?.update(dt);events?.update(dt);shop?.update();walletUI?.update();rentals?.update(dt,yaw);balloon?.update(dt);radar?.update(dt);evim?.update(dt,camera,player,EYE);esya?.update(dt);phone?.update(dt);pets?.update();kidsMatch?.update();bookNotes?.update();culture?.update(dt);if(world.kids&&!world.kids.toast)world.kids.toast=toast;
-    if(mode==='walk'&&!sailing?.active&&!inter?.seat)collide?.update(dt,(mx,mz)=>{if(world.canWalk(player.x+mx,player.z))player.x+=mx;if(world.canWalk(player.x,player.z+mz))player.z+=mz});if(characters)characters.update(dt,reducedMotion);
+    inter?.update(dt);fishing?.update(dt);hoops?.update(dt);karTopu?.update(dt);stall?.update(dt);lift?.update(dt);taxi?.update(dt);events?.update(dt);shop?.update();walletUI?.update();rentals?.update(dt,yaw);ambience?.setMotor?.(rentals?.kind==='motor'?Math.abs(rentals.vel):null);balloon?.update(dt);radar?.update(dt);evim?.update(dt,camera,player,EYE);esya?.update(dt);phone?.update(dt);pets?.update();kidsMatch?.update();bookNotes?.update();culture?.update(dt);if(world.kids&&!world.kids.toast)world.kids.toast=toast;
+    if(mode==='walk'&&!sailing?.active&&!inter?.seat)collide?.update(dt,(mx,mz)=>{if(world.canWalk(player.x+mx,player.z))player.x+=mx;if(world.canWalk(player.x,player.z+mz))player.z+=mz});if(characters)characters.update(dt,reducedMotion,camera);
     transit.update();
   }
   chunks?.update(camera);visuals?.update(now);perf?.update();

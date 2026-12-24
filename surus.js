@@ -40,18 +40,19 @@ export function createRiderPose() {
     apply(root, holder, lean, r) {
       if (owner !== root) bind(root);
       for (const k of kept) k.q.copy(k.o.quaternion); kept.on = true;
-      const g = r.v.group, bike = r.v.kind === 'bisiklet', k = smooth(r.k, 0, 1);
+      const g = r.v.group, motor = r.v.kind === 'motor', bike = r.v.kind !== 'scooter', k = smooth(r.k, 0, 1);
       g.updateWorldMatrix(true, true); g.getWorldQuaternion(qv);
       up.set(0, 1, 0).applyQuaternion(qv); fwd.set(0, 0, -1).applyQuaternion(qv); right.set(1, 0, 0).applyQuaternion(qv);
       holder.quaternion.slerp(qy.copy(qv).multiply(turnY), k); lean.position.set(0, 0, 0); lean.rotation.set(0, 0, 0); holder.updateWorldMatrix(true, true);
       for (const n in nat) bones[n]?.getWorldPosition(nat[n]);
       // Gövde: öne eğim, pedal salınımı, hızlanırken biraz daha eğil, frende doğrul
-      const pitch = ((bike ? .46 : .2) + r.accel * .12) * k, sway = bike ? Math.sin(r.crank) * .035 * r.vel * k : 0, side = d1.copy(right).negate();
+      const pitch = ((motor ? .1 : bike ? .46 : .2) + r.accel * .12) * k, sway = bike && !motor ? Math.sin(r.crank) * .035 * r.vel * k : 0, side = d1.copy(right).negate();
       bend('Spine', side, 0); bend('Spine', right, -pitch * .6); bend('Spine1', right, -pitch * .4); bend('Spine', fwd, sway);
       bend('Neck', right, pitch * .35); bend('Head', right, pitch * .4); bend('Head', up, r.steer * .5 * k);
       // Kalça
       const H = bones.Hips; H.getWorldPosition(hip);
-      if (bike) tgt.set(0, 1.0 + Math.sin(r.crank * 2) * .008 * r.vel, .2).applyMatrix4(g.matrixWorld);
+      if (motor) tgt.set(0, .88, .15).applyMatrix4(g.matrixWorld); // motorun selesi
+      else if (bike) tgt.set(0, 1.0 + Math.sin(r.crank * 2) * .008 * r.vel, .2).applyMatrix4(g.matrixWorld);
       else { holder.getWorldPosition(b); tgt.set(-.01, .21 + (hip.y - b.y) - .07 - r.push * .05, .02).applyMatrix4(g.matrixWorld); }
       holder.getWorldQuaternion(q).invert(); lean.position.copy(tgt.sub(hip).multiplyScalar(k).applyQuaternion(q)); lean.updateWorldMatrix(true, true);
       for (const s of ['Left', 'Right']) {
@@ -64,10 +65,10 @@ export function createRiderPose() {
           off.set(.24, y, -z).applyMatrix4(g.matrixWorld); tgt.lerp(off, r.push);
         }
         end.copy(nat[foot]).lerp(tgt, w).addScaledVector(up, arc * (sg > 0 ? (bike ? .75 : .16) : .1)).addScaledVector(fwd, -arc * (sg > 0 && bike ? .5 : 0));
-        tgt.copy(end); pole.copy(fwd).multiplyScalar(1).addScaledVector(right, sg * (bike ? .12 : .16)).addScaledVector(up, .25);
+        tgt.copy(end); pole.copy(fwd).multiplyScalar(1).addScaledVector(right, sg * (motor ? .3 : bike ? .12 : .16)).addScaledVector(up, .25);
         limb(s + 'UpLeg', s + 'Leg', foot, tgt, pole);
         const toe = bones[s + 'ToeBase'];
-        if (toe) { bones[foot].getWorldPosition(end); end.addScaledVector(fwd, 1).addScaledVector(up, bike ? -.42 : -.5).addScaledVector(right, sg * .12); aim(bones[foot], toe, end, w); }
+        if (toe) { bones[foot].getWorldPosition(end); end.addScaledVector(fwd, 1).addScaledVector(up, motor ? -.2 : bike ? -.42 : -.5).addScaledVector(right, sg * .12); aim(bones[foot], toe, end, w); }
         // Eller gidona ilk uzanan, son bırakandır.
         const hw = smooth(r.k, 0, .35); r.v.grips[sg < 0 ? 0 : 1].getWorldPosition(tgt); tgt.addScaledVector(fwd, -.075).addScaledVector(up, .045);
         end.copy(nat[s + 'Hand']).lerp(tgt, hw); tgt.copy(end); pole.copy(right).multiplyScalar(sg * .75).addScaledVector(up, -.8).addScaledVector(fwd, -.25);

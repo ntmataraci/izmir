@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import { wallet, tl } from './cuzdan.js';
 import { fame } from './olaylar.js';
 import { sfx } from './ses.js';
+import { motorModel, MOTOR_RENK } from './motor.js';
 
 // Kiralık bisiklet ve elektrikli scooter. Durakların yanındaki istasyonlarda durur;
 // yanına gelince C (ya da ekrandaki düğme) ile 10 ₺ ödenir ve binilir, tekrar C ile inilir.
@@ -10,7 +11,9 @@ export const FEE = 10;
 const KINDS = {
   bisiklet: { name: 'Bisiklet', speed: 13, verb: 'Bisiklete bin' },
   scooter: { name: 'Scooter', speed: 15.5, verb: 'Scootera bin' },
+  motor: { name: 'Motor', speed: 19, verb: 'Motora bin', fee: 25 },
 };
+const feeOf = kind => KINDS[kind].fee || FEE;
 // İstasyon kurulacak duraklar (route.js kimlikleri)
 const STATION_STOPS = ['iskele', 'sahil', 'anayasa', 'insan-haklari', 'bati-iskele', 'gecit', 'meydan', '1705', 'lise',
   'gulbahce', 'yelken-kulubu', 'ucan-yunuslar', 'bostanli-iskele', 'alsancak', 'pasaport', 'cumhuriyet', 'konak'];
@@ -97,8 +100,8 @@ function stationSign() {
   x.fillStyle = '#1f3b34'; x.fillRect(0, 0, 256, 128);
   x.fillStyle = '#7fd1a6'; x.fillRect(0, 0, 256, 10);
   x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '700 30px Arial'; x.fillText('KİRALIK', 128, 52);
-  x.font = '600 22px Arial'; x.fillText('Bisiklet · Scooter', 128, 84);
-  x.fillStyle = '#7fd1a6'; x.font = '800 24px Arial'; x.fillText(FEE + ' ₺ / kullanım', 128, 114);
+  x.font = '600 19px Arial'; x.fillText('Bisiklet · Scooter · Motor', 128, 84);
+  x.fillStyle = '#7fd1a6'; x.font = '800 24px Arial'; x.fillText(FEE + ' ₺ · Motor ' + feeOf('motor') + ' ₺', 128, 114);
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
   const g = new T.Group();
   const post = new T.Mesh(new T.CylinderGeometry(.04, .04, 2.2, 8), new T.MeshStandardMaterial({ color: 0x5c6266, metalness: .6, roughness: .4 }));
@@ -117,7 +120,7 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
   const vehicles = [];
   const colors = { bisiklet: [0x2e7d5b, 0xd8d4c8, 0x2c5d8a], scooter: [0x1d1f22, 0x3f8f6a, 0xe6e2d6] };
   function spawn(kind, x, z, yaw, n) {
-    const m = kind === 'bisiklet' ? bikeModel(colors[kind][n % 3]) : scooterModel(colors[kind][n % 3]);
+    const m = kind === 'motor' ? motorModel(MOTOR_RENK[n % MOTOR_RENK.length]) : kind === 'bisiklet' ? bikeModel(colors[kind][n % 3]) : scooterModel(colors[kind][n % 3]);
     const v = { kind, ...m, x, z, yaw, lean: 0 };
     v.group.position.set(x, world.heightAt(x, z), z); v.group.rotation.y = yaw;
     scene.add(v.group); vehicles.push(v);
@@ -125,6 +128,20 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
   }
   // İstasyon: durağın 4-16 m çevresinde dört aracın da sığdığı yürünebilir bir şerit aranır.
   const stations = [];
+  let motorNo = 0;
+  // En yakın taşıt yolu: uzaklık, genişlik ve yola doğru birim yön.
+  const roads = world.traffic?.roads || [];
+  function roadNear(x, z) {
+    let b = null;
+    for (const p of roads) for (let i = 1; i < p.pts.length; i++) {
+      const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i];
+      if (Math.min(ax, bx) - x > 45 || x - Math.max(ax, bx) > 45 || Math.min(az, bz) - z > 45 || z - Math.max(az, bz) > 45) continue;
+      const L = (bx - ax) ** 2 + (bz - az) ** 2 || 1, t = T.MathUtils.clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L, 0, 1);
+      const nx = ax + (bx - ax) * t - x, nz = az + (bz - az) * t - z, d = Math.hypot(nx, nz);
+      if (!b || d - p.w / 2 < b.d - b.w / 2) b = { d, w: p.w, nx: nx / (d || 1), nz: nz / (d || 1) };
+    }
+    return b;
+  }
   let n = 0;
   for (const id of STATION_STOPS) {
     const st = stops.find(s => s.id === id); if (!st) continue;
@@ -146,6 +163,19 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
       spawn(kind, px, pz, yaw, n++);
     });
     stations.push({ id, x, z });
+    // İki motor: istasyona yakın bir taşıt yolunun kenarında, burnu yola dönük.
+    let best = null;
+    for (let r = 5; r <= 40; r += 1.5) for (let k = 0; k < 24; k++) {
+      const a = k / 24 * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, road = roadNear(px, pz);
+      const score = r * .25 + (road ? Math.abs(road.d - road.w / 2 - 1.5) * 1.6 : 20);
+      if (best && score >= best.score || road && road.d < road.w / 2 + 1.1) continue;
+      const ry = road ? Math.atan2(-road.nx, -road.nz) : yaw, ux = Math.cos(ry), uz = -Math.sin(ry);
+      if (vehicles.some(v => Math.hypot(v.x - px, v.z - pz) < 2.6)) continue;
+      let ok = true;
+      for (const u of [-.6, .4, 1.4, 2]) for (const f of [-1.2, 0, 1.2]) if (!world.canWalk(px + ux * u + Math.sin(ry) * f, pz + uz * u + Math.cos(ry) * f)) ok = false;
+      if (ok) best = { score, px, pz, ry, ux, uz };
+    }
+    if (best) for (let j = 0; j < 2; j++) spawn('motor', best.px + best.ux * j * 1.35, best.pz + best.uz * j * 1.35, best.ry, motorNo++);
   }
 
   let ride = null, near = null, last = null;
@@ -185,7 +215,7 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
 
   let race = null; // { idx, t, hits }
   function startRace() {
-    if (!ride || race) return;
+    if (!ride || race || ride.kind === 'motor') return;
     race = { idx: 0, t: 0, hits: 0 };
     const [gx, gz] = CHECKPOINTS[0];
     gateGroup.position.set(gx, world.heightAt(gx, gz), gz);
@@ -205,12 +235,13 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
   raceStartBtn.onclick = startRace;
   function mount(v) {
     const k = KINDS[v.kind];
-    if (!wallet.spend(FEE, k.name + ' kiralama')) { toast(k.name + ' için bakiye yetersiz (' + tl(FEE) + ').'); return; }
+    const fee = feeOf(v.kind);
+    if (!wallet.spend(fee, k.name + ' kiralama')) { toast(k.name + ' için bakiye yetersiz (' + tl(fee) + ').'); return; }
     ride = v; last = null; vel = pedal = accel = steerNow = push = pushPh = seat = 0;
     // Önce aracın soluna yürünür, sonra bacak atılıp binilir.
     const p = getPlayer(), sx = v.x - Math.cos(v.yaw) * .52, sz = v.z + Math.sin(v.yaw) * .52;
-    anim = { in: true, t: 0, walk: T.MathUtils.clamp(Math.hypot(sx - p.x, sz - p.z) / 3.2, .2, .7), dur: v.kind === 'bisiklet' ? .95 : .6, from: [p.x, p.z], side: [sx, sz], yaw0: null };
-    toast(k.name + ' kiralandı · ' + tl(FEE) + '. İnmek için C.');
+    anim = { in: true, t: 0, walk: T.MathUtils.clamp(Math.hypot(sx - p.x, sz - p.z) / 3.2, .2, .7), dur: v.kind === 'scooter' ? .6 : .95, from: [p.x, p.z], side: [sx, sz], yaw0: null };
+    toast(k.name + ' kiralandı · ' + tl(fee) + '. İnmek için C.' + (v.kind === 'motor' ? ' Korna: Boşluk.' : ''));
   }
   function dismount() {
     if (!ride || anim) return;
@@ -218,7 +249,7 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
     vel = pedal = 0;
     if (!world.canWalk(sx, sz)) { leave(); return; } // solu kapalı: canlandırmasız in
     if (race) stopRace('Araçtan indin, zaman yarışı iptal edildi.');
-    anim = { in: false, t: 0, walk: 0, dur: ride.kind === 'bisiklet' ? .8 : .5, from: [p.x, p.z], side: [sx, sz] };
+    anim = { in: false, t: 0, walk: 0, dur: ride.kind === 'scooter' ? .5 : .8, from: [p.x, p.z], side: [sx, sz] };
   }
   function leave(stay = false) {
     if (!ride) return;
@@ -241,8 +272,8 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
   btn.onclick = toggle;
   window.addEventListener('keydown', e => {
     if (race && e.code === 'Escape' && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); stopRace('Zaman yarışı iptal edildi.'); return; }
-    if (ride && !race && e.code === 'KeyG' && !e.repeat && isActive()) { e.preventDefault(); e.stopImmediatePropagation(); startRace(); return; }
-    if (ride && e.code === 'Space' && !e.repeat && isActive()) { e.preventDefault(); e.stopImmediatePropagation(); sfx.bell?.(); return; }
+    if (ride && ride.kind !== 'motor' && !race && e.code === 'KeyG' && !e.repeat && isActive()) { e.preventDefault(); e.stopImmediatePropagation(); startRace(); return; }
+    if (ride && e.code === 'Space' && !e.repeat && isActive()) { e.preventDefault(); e.stopImmediatePropagation(); if (ride.kind === 'motor') sfx.horn?.(); else sfx.bell?.(); return; }
     if (e.code !== 'KeyC' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!ride && !(near && isActive())) return;
     e.preventDefault(); toggle();
@@ -276,7 +307,7 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
         const turn = Math.atan2(Math.sin(yaw - v.yaw), Math.cos(yaw - v.yaw));
         v.yaw = yaw; seat = 1;
         const sp = moved / Math.max(dt, 1e-3);
-        v.lean += (T.MathUtils.clamp(-turn / Math.max(dt, 1e-3) * .05 * Math.min(1, sp / 8), -.35, .35) - v.lean) * Math.min(1, dt * 6);
+        v.lean += (T.MathUtils.clamp(-turn / Math.max(dt, 1e-3) * .05 * Math.min(1, sp / 8), v.kind === 'motor' ? -.5 : -.35, v.kind === 'motor' ? .5 : .35) - v.lean) * Math.min(1, dt * 6);
         // Araç oyuncunun biraz önünde: gidon, aşağı bakınca görünür.
         const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
         // 3. şahısta sele karakterin altına gelir; 1. şahısta gidon görünsün diye öne alınır.
@@ -298,7 +329,7 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
       }
       btn.innerHTML = `<span class="rent-tag">${KINDS[v.kind].name.toLocaleUpperCase('tr')}</span> İn <kbd>C</kbd>`;
       btn.hidden = false;
-      raceStartBtn.hidden = !!race || !isActive();
+      raceStartBtn.hidden = !!race || !isActive() || v.kind === 'motor';
       if (race) {
         race.t += dt;
         const [gx, gz] = CHECKPOINTS[race.idx];
@@ -339,8 +370,8 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
     }
     if (near) {
       const k = KINDS[near.kind];
-      btn.innerHTML = `<span class="rent-tag">${tl(FEE)}</span> ${k.verb} <kbd>C</kbd>`;
-      btn.disabled = !wallet.can(FEE);
+      btn.innerHTML = `<span class="rent-tag">${tl(feeOf(near.kind))}</span> ${k.verb} <kbd>C</kbd>`;
+      btn.disabled = !wallet.can(feeOf(near.kind));
     }
     btn.hidden = !near;
   }
@@ -350,9 +381,9 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
     // Girdi → sürüş: W/S hız, A/D direksiyon. Dönen: { f: yön, k: hız oranı, turn: bu karedeki dönüş (radyan) }
     drive(dt, f, r) {
       pedal = f > .03 ? Math.min(1, f) : f < -.03 ? -.25 : 0;
-      const up = ride?.kind === 'scooter' ? 1.9 : 1.5, rate = pedal > vel ? 1 / up : pedal < 0 && vel > 0 ? 2.2 : .75;
+      const motor = ride?.kind === 'motor', up = motor ? 3 : ride?.kind === 'scooter' ? 1.9 : 1.5, rate = pedal > vel ? 1 / up : pedal < 0 && vel > 0 ? 2.2 : .75;
       vel += T.MathUtils.clamp(pedal - vel, -rate * dt, rate * dt); if (!pedal && Math.abs(vel) < .02) vel = 0;
-      return { f: Math.sign(vel), k: Math.abs(vel), turn: T.MathUtils.clamp(r, -1, 1) * dt * (.55 + 1.05 * Math.min(1, Math.abs(vel) * 1.6)) };
+      return { f: Math.sign(vel), k: Math.abs(vel), turn: T.MathUtils.clamp(r, -1, 1) * dt * (.55 + 1.05 * Math.min(1, Math.abs(vel) * 1.6)) * (motor ? 1 - .4 * Math.max(0, vel) : 1) };
     },
     get mounting() { return !!anim; },
     get vel() { return ride && !anim ? vel : 0; },

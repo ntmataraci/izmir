@@ -3,6 +3,16 @@ import {IZGU,WIDTH,buildIzgu,onIzgu} from './izgu.js';
 // +z iskeleden içeri, -x Kıbrıs Şehitleri'nde videodaki yürüyüş yönü.
 export const AX=710, AZ=2610, MARKET=222;
 export const quay=(x,z)=>[AX+x,AZ+z];
+// Rıhtım kenarına en yakın nokta. Yalnız ortam sesi kullanır; olta ve tezgâh world.shore ile çalışır.
+export function quayShore(x,z){
+  const u=x-AX,v=z-AZ;
+  if(v<=0&&Math.abs(u)<11.5){ // iskele güvertesi: en yakın yan ya da uç
+    const side=11.5-Math.abs(u),end=Math.max(0,v+50);
+    return end<side?{d:end,x,z:AZ-50}:{d:side,x:AX+(u<0?-11.5:11.5),z};
+  }
+  const e=Math.max(-108,Math.min(108,u));
+  return {d:Math.hypot(u-e,v),x:AX+e,z:AZ};
+}
 export const alsRoute=[[0,-32],[0,5],[0,55],[0,110],[0,140],[0,MARKET],[-98,MARKET],[-228,MARKET],[-380,MARKET]].map(p=>quay(...p));
 
 export function buildAlsancak({scene,box,cyl,put,textSign,bench,lamp,palm,tree,Builder,colorOf,

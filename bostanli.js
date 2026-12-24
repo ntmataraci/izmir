@@ -97,7 +97,7 @@ export function buildBostanli({scene,Builder,colorOf,put,box,palm,tree,bench,lam
     const W={motorway:16,trunk:14,primary:12,primary_link:7,secondary:10,secondary_link:6,tertiary:8,tertiary_link:6,residential:6,unclassified:6,living_street:4.5,pedestrian:5,service:3.5,footway:2.4,path:2,cycleway:2.2,steps:2.6};
     for(const r of [...B.roads].sort((a,b)=>(order[a.k]??0)-(order[b.k]??0))){
       const y=.045+(order[r.k]??0)*.003,w=W[r.k]||4;
-      if(r.k==='cycleway')cyc.ribbon(r.p,w,y,white,4,2);
+      if(r.k==='cycleway')cyc.ribbon(r.p,w,y,white,4,w);
       else if(['footway','path','steps','pedestrian'].includes(r.k))foot.ribbon(r.p,w,y,colorOf(0xe3dccd),4,4);
       else car.ribbon(r.p,w,y,colorOf(0xd8d8d8),8);
     }

@@ -5,14 +5,22 @@ import { clone as cloneSkinned } from './vendor/SkeletonUtils.js';
 // Sahnede dolaşan özel karakterler. Dosya yoksa sessizce atlanır.
 // Yeni karakter eklemek için listeye bir satır eklemen yeterli.
 export const KARAKTERLER = [
-  { dosya: './models/kadin.glb', boy: 1.68, hiz: 1.25, yerler: ['kemalpasa-giris', 'kemalpasa-orta', 'sahil'] }
+  { dosya: './models/kadin.glb', boy: 1.68, hiz: 1.25, yerler: ['sahil'], yok: ['yaz'] },
+  // Seyrek görünen dört yaya: her birinden tek kopya, birbirinden uzak yerlerde.
+  { dosya: './models/npc/npc-adam.glb', boy: 1.79, hiz: 1.2, yerler: ['sahil-bati'], yok: ['kis'] },
+  { dosya: './models/npc/npc-sarisin.glb', boy: 1.70, hiz: 1.3, yerler: ['sahil-dogu'], yok: ['kis'] },
+  { dosya: './models/npc/npc-gozluklu.glb', boy: 1.74, hiz: 1.15, yerler: ['kemalpasa-orta'] },
+  { dosya: './models/npc/npc-deri-elbise.glb', boy: 1.74, hiz: 1.15, yerler: ['bahariye'] }
 ];
 
 // Karakterlerin yürüyeceği gerçek yollar ve başlangıç noktaları (sahne koordinatı, metre)
 const YERLER = {
   'kemalpasa-giris': { yol: p => p.n.startsWith('Kemal Paşa') && p.k === 'pedestrian', yakın: [-60, -25] },
   'kemalpasa-orta': { yol: p => p.n.startsWith('Kemal Paşa') && p.k === 'pedestrian', yakın: [-230, -160] },
-  'sahil': { yol: p => /footway|path|pedestrian/.test(p.k) && p.len > 60, yakın: [-96, 124] }
+  'sahil': { yol: p => /footway|path|pedestrian/.test(p.k) && p.len > 60, yakın: [-96, 124] },
+  'sahil-bati': { yol: p => /footway|path|pedestrian/.test(p.k) && p.len > 60, yakın: [-430, 420] },
+  'sahil-dogu': { yol: p => /footway|path|pedestrian/.test(p.k) && p.len > 60, yakın: [330, -90] },
+  'bahariye': { yol: p => /pedestrian|living_street|footway/.test(p.k) && p.len > 60, yakın: [190, -330] }
 };
 
 export async function loadCharacters(world) {
@@ -32,15 +40,19 @@ export async function loadCharacters(world) {
       model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
       let mixer = null;
       if (clip) { mixer = new T.AnimationMixer(model); const a = mixer.clipAction(clip); a.play(); a.time = Math.random() * clip.duration; }
-      walkers.push({ root, mixer, path, s: closestS(world, path, yer.yakın), dir: Math.random() < .5 ? 1 : -1, speed: k.hiz, off: (Math.random() - .5) * Math.max(0, Math.min(4, path.w - 2)), pause: 0, animated: !!clip, bob: Math.random() * 6 });
+      walkers.push({ yok: k.yok || [], root, mixer, path, s: closestS(world, path, yer.yakın), dir: Math.random() < .5 ? 1 : -1, speed: k.hiz, off: (Math.random() - .5) * Math.max(0, Math.min(4, path.w - 2)), pause: 0, animated: !!clip, bob: Math.random() * 6 });
     }
   }
   const st = { x: 0, z: 0, dx: 0, dz: 0 };
   let yaw = 0;
   return {
     count: walkers.length,
-    update(dt, reducedMotion) {
+    list: walkers,
+    update(dt, reducedMotion, camera) {
       for (const w of walkers) {
+        // Uzaktakiler çizilmez ve hesaplanmaz.
+        if (w.yok.includes(world.kis?.mevsim)) { w.root.visible = false; continue; } // mevsime uymayan kıyafet
+        if (camera) { w.root.visible = !w.ready || Math.hypot(camera.position.x - w.root.position.x, camera.position.z - w.root.position.z) < 130; if (!w.root.visible) continue; w.ready = true; }
         if (w.pause > 0) { w.pause -= dt; if (w.mixer) w.mixer.update(0); }
         else if (!reducedMotion) {
           w.s += w.dir * w.speed * dt;

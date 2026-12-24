@@ -185,6 +185,14 @@ export const sfx = {
       tone(a, 3680, t + dt, .06 * v, .25, 'sine');
     }
   },
+  // Kar topu: atış hışırtısı ve yumuşak "pof"
+  karAt(v = .8) { const a = ac(); if (!a) return; hiss(a, a.currentTime, .1 * v, .2, 'bandpass', 700, .8, 2200); },
+  karVur(v = .7) { const a = ac(); if (!a) return; const t = a.currentTime; hiss(a, t, .32 * v, .16, 'lowpass', 1500, .6, 300); tone(a, 120, t, .16 * v, .1, 'sine', 60); },
+  // Motor kornası: kısa "bip bip"
+  horn(v = .5) {
+    const a = ac(); if (!a) return; const t = a.currentTime;
+    for (const dt of [0, .2]) { tone(a, 430, t + dt, .12 * v, .15, 'square'); tone(a, 545, t + dt, .07 * v, .15, 'square'); }
+  },
   // Tramvay çanı: "Ding ding"
   tramBell(v = .45) {
     const a = ac(); if (!a) return; const t = a.currentTime;

@@ -2,6 +2,7 @@ import { createRiderPose } from './surus.js';
 import * as T from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { dress } from './kiyafet.js';
+import { giydir } from './elbiseli-kadin.js';
 
 const KIYAFET_INDEX = {
   emma_casual: 0,
@@ -22,6 +23,8 @@ export const CHARACTERS = [
   { id: 'emma_casual', g: 'kiz', name: 'Emma' },
   { id: 'hannah_casual', g: 'kiz', name: 'Hannah' },
   { id: 'priya_casual', g: 'kiz', name: 'Priya' },
+  { id: 'paltolu_kadin', g: 'kiz', name: 'Defne', dosya: './models/kadin.glb' },
+  { id: 'elbiseli_kadin', g: 'kiz', name: 'Selin', dosya: './models/yayalar/priya_casual.glb', hazirla: giydir },
 ];
 const KEY = 'karsiyaka-karakter', VIEW_KEY = 'karsiyaka-gorus-v2';
 
@@ -32,6 +35,7 @@ const CSS = `
 #char-pick p{margin:0 0 14px;color:#4b5a55}
 #char-pick .cp-group{margin:10px 0 4px;font-weight:800;font-size:12px;letter-spacing:.12em;color:#2f6b58}
 #char-pick .cp-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#char-pick .cp-row[data-g="kiz"]{grid-template-columns:repeat(5,1fr)}
 #char-pick .cp-card{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 8px 10px;border:2px solid transparent;border-radius:14px;background:#fff;cursor:pointer;font:600 14px system-ui,sans-serif;color:#1d2a26;box-shadow:0 2px 8px rgba(0,0,0,.08)}
 #char-pick .cp-card:hover,#char-pick .cp-card:focus-visible{border-color:#2f6b58;outline:none}
 #char-pick .cp-card.on{border-color:#2f6b58;background:#e7f3ec}
@@ -84,9 +88,10 @@ export function createPlayerAvatar({ scene, renderer, getPlayer, eye = 1.65, toa
   const loader = new GLTFLoader();
   const cache = new Map();
   function load(id) {
-    if (!cache.has(id)) cache.set(id, loader.loadAsync('./models/yayalar/' + id + '.glb').then(gltf => {
+    if (!cache.has(id)) cache.set(id, loader.loadAsync(CHARACTERS.find(c => c.id === id)?.dosya || './models/yayalar/' + id + '.glb').then(gltf => {
       const walk = gltf.animations.find(a => a.name === 'Walk'), idle = gltf.animations.find(a => a.name === 'Idle');
       const stride = prepareMotion(walk); prepareMotion(idle);
+      CHARACTERS.find(c => c.id === id)?.hazirla?.(gltf.scene);
       return { scene: gltf.scene, walk, idle, run: makeRun(walk), stride };
     }));
     return cache.get(id);
@@ -178,7 +183,7 @@ export function createPlayerAvatar({ scene, renderer, getPlayer, eye = 1.65, toa
     // Her seçimde taze kopya: model yayalarla paylaşılmasın diye ayrı yüklenmiş sahne kullanılır.
     const root = a.scene;
     root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
-    const outfitMesh = root.getObjectByName('Outfit_original');
+    const outfitMesh = CHARACTERS.find(c => c.id === id)?.hazirla ? null : root.getObjectByName('Outfit_original');
     const origMat = outfitMesh ? outfitMesh.material : null;
     const changeClothes = outfitMesh ? dress(root, KIYAFET_INDEX[id] ?? 0) : null;
     const dressedMat = outfitMesh ? outfitMesh.material : null;

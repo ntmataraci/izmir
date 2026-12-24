@@ -1,5 +1,9 @@
 KARAKTER MODELİ EKLEME
 
+ŞU AN KURULU: kadin.glb, "woman in coat 3d model.glb" dosyasındaki renkli önden duruştan üretildi
+(24.12.2026). Sahilde bir kopyası yürür, Karakter ekranında "Defne" adıyla seçilebilir.
+Yeni bir kadin.glb koyarsan bunun yerine geçer; seçilebilir karakter için Idle ve Walk klipleri gerekir.
+
 Bu klasöre "kadin.glb" adlı bir dosya koyduğunda, karakter simülatörde kendiliğinden
 belirir: biri çarşı girişinde, biri Kemal Paşa Caddesi'nin ortasında, biri sahilde olmak
 üzere 3 kopya yürür, ara sıra durur ve geri döner. Dosya yoksa simülatör normal çalışır.
@@ -43,3 +47,6 @@ NOTLAR
 - Ayarlar karakter.js dosyasındaki KARAKTERLER listesindedir: boy, hız ve
   karakterin dolaşacağı yerler. Başka modeller de aynı şekilde eklenebilir.
 - Değişiklikten sonra tarayıcıda sayfayı Ctrl+F5 ile yenile.
+
+motor.glb, motor-surucu.glb, atli-anit.glb, sokak-standi.glb ve npc/ klasörü: models/assets içindeki
+büyük modellerden sadeleştirilmiş oyun kopyaları (trafik sürücüleri yayalar/ klasöründeki iki karakterden).

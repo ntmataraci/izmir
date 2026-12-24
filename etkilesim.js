@@ -7,7 +7,7 @@ import { discountedPrice, fameDiscount } from './profil.js';
 // Satıcılarla konuşma, satın alma, yeme-içme ve oturma.
 // Boşluk: konuş / otur / kalk.  1-5: menüden al.  Y: iç / ye.  Esc: menüyü kapat.
 
-const BITES = { bira: 5, sise: 5, limonata: 4, soda: 3, cerez: 4, durum: 5, kelle: 5, kokorec: 5, tursu: 3, ayran: 3, midye: 5, boyoz: 3, gevrek: 4, yumurta: 2, cay: 3, balik: 4, kahve: 3 };
+const BITES = { bira: 5, sise: 5, limonata: 4, soda: 3, cerez: 4, durum: 5, kelle: 5, kokorec: 5, tursu: 3, ayran: 3, midye: 5, boyoz: 3, gevrek: 4, yumurta: 2, cay: 3, balik: 4, kahve: 3, pilav: 5, kumru: 4 };
 const DRINKS = new Set(['bira', 'sise', 'limonata', 'soda', 'tursu', 'ayran', 'cay', 'kahve']);
 const FORTUNES = [
   'Fincanda bir vapur göründü: bugün körfezde şansın açık, büyük balıklar oltaya koşacak!',
@@ -22,7 +22,7 @@ const DONE = {
   cerez: 'Çerez tabağı bitti.', durum: 'Afiyet olsun! Dürüm bitti.', kelle: 'Kelle söğüş bitti, kimyonu da yerinde.',
   kokorec: 'Kokoreç bitti, kekiği tam.', tursu: 'Acılı turşu suyu… gözler yaşardı ama değdi.', ayran: 'Ayran bitti.',
   midye: 'Midyeler bitti, limon da sıkıldı.', boyoz: 'Boyoz bitti, tam İzmir kahvaltısı.', gevrek: 'Gevrek bitti.',
-  yumurta: 'Yumurta bitti.', cay: 'Çay bitti. Bir tane daha?', balik: 'Ev yapımı ızgara balık harikaydı! (+25 Ün)'
+  yumurta: 'Yumurta bitti.', pilav: 'Pilav bitti, nohudu da tam kıvamındaydı.', kumru: 'Kumru bitti. Çeşme usulü!', cay: 'Çay bitti. Bir tane daha?', balik: 'Ev yapımı ızgara balık harikaydı! (+25 Ün)'
 };
 
 // Gerçek boyutlu küçük modeller (metre).
@@ -96,6 +96,20 @@ function makeItem(id) {
         const a = i * .157, r = .068 + Math.sin(i * 7) * .012;
         add(new T.SphereGeometry(.003, 4, 3), m(0xf0dfb0), Math.cos(a) * r, .038, Math.sin(a) * r);
       }
+      break;
+    }
+    case 'pilav': {
+      add(cyl(.075, .05, .045, 20), m(0xf4f1ea, { roughness: .6 }), 0, .022);
+      add(new T.SphereGeometry(.068, 16, 8), m(0xf6ecc9, { roughness: .9 }), 0, .042).scale.set(1, .42, 1);
+      for (let i = 0; i < 11; i++) { const a = i * 2.4, r = .012 + i * .0042; add(new T.SphereGeometry(.0075, 7, 5), m(0xd9a653), Math.cos(a) * r, .071 - r * .32, Math.sin(a) * r); }
+      break;
+    }
+    case 'kumru': {
+      const bun = m(0xc98a45, { roughness: .75 });
+      add(new T.SphereGeometry(.05, 14, 8), bun, 0, .02).scale.set(1.7, .42, .8);
+      add(new T.BoxGeometry(.14, .012, .078), m(0xb5452f), 0, .038);
+      add(new T.BoxGeometry(.13, .008, .085), m(0xf2d274), 0, .048);
+      add(new T.SphereGeometry(.05, 14, 8), bun, 0, .055).scale.set(1.7, .5, .8);
       break;
     }
     case 'yumurta': {

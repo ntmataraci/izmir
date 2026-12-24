@@ -1,6 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
 import {along,across,stopLine} from './gecit.js';
+import {loadMotor,motorPaint,MOTOR_RENK} from './motor.js';
 
 // Tek araç geometrisi. Boya ve sabit renkli parçalar iki ayrı çizim çağrısı kullanır.
 function carParts(close=false) {
@@ -166,6 +168,20 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
       if(crossS!==undefined)queues.push({members,limit:crossS-stopLine-2.61});
     }
   }
+  // Motosikletler (motor.js): bulvarda iki şeridin arasından, öbür yollarda sağ kenardan gider.
+  const motors=[];
+  const addMotor=(p,s,dir,speed,offset)=>{const i=motors.length,m={p,s,dir,speed,offset,motor:true,hl:.95,hw:.38,rider:i%2,tint:i%MOTOR_RENK.length,x:0,z:0,yaw:0,lean:0};motors.push(m);return m;};
+  for(const p of waterfront){
+    const line=cars.find(c=>c.p===p),n=Math.max(1,Math.round(p.len/(lowPower?260:150))),members=[];
+    for(let i=0;i<n;i++)members.push(Object.assign(addMotor(p,(i+.6)*p.len/n,1,9.5+i%3,0),{sign:line?.sign}));
+    const q=queues.find(q=>q.members[0]?.p===p);
+    if(q)queues.push({members,limit:q.limit+1.6,gap:3.2});
+  }
+  {const list=others.filter(p=>p.len>120&&Math.hypot(...p.pts[0])<1900);
+    for(let i=0;list.length&&i<(lowPower?8:22);i++){
+      const p=list[(i*7+3)%list.length];
+      addMotor(p,(i*.37%1)*p.len,p.bulvar||i%2?1:-1,8.5+i%4,p.bulvar?.05:Math.max(p.w*.23+1.35,p.w*.5-.75));
+    }}
   const [body,details]=carParts().map((geo,index)=>{
     const mesh=new T.InstancedMesh(geo,new T.MeshStandardMaterial({vertexColors:index===1,roughness:.4,metalness:.18}),cars.length+parked.length);
     mesh.castShadow=mesh.receiveShadow=true;
@@ -212,24 +228,50 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
   headLights.visible=tailLights.visible=false;
   if(cars.length){scene.add(headLights,tailLights);}
   const matrix=new T.Matrix4(), point={};
-  const fleet=[...cars,...parked];
+  const fleet=[...cars,...parked],all=[...cars,...motors,...parked];
   const colors=fleet.map(c=>new T.Color(c.color));
   const scales=fleet.map((c,i)=>new T.Vector3(1,.966+.108*((i*11)%7)/6,1));
   const far=[body,details],gaze=new T.Vector3();
   body.castShadow=details.castShadow=false;
+  // Motorların çizimi: gövde ve iki ayrı sürücü, renk örnek başına.
+  let motorBatch=null;
+  if(motors.length)Promise.all([loadMotor(),new GLTFLoader().loadAsync('./models/motor-surucu.glb')]).then(([m,r])=>{
+    const batch=(geo,mat,n)=>{const o=new T.InstancedMesh(geo,mat,n);o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;o.count=0;o.setColorAt(0,new T.Color(1,1,1));scene.add(o);return o;};
+    const people=[];r.scene.traverse(o=>{if(o.isMesh)people.push(o);});people.sort((a,b)=>a.name<b.name?-1:1);
+    const skin=motorPaint(people[0].material);
+    motorBatch={bike:batch(m.uzak.geometry,motorPaint(m.uzak.material),motors.length),riders:people.map(o=>batch(o.geometry,skin,motors.length)),
+      lamp:batch(mergeGeometries([new T.SphereGeometry(.075,10,8).translate(0,.97,-.43)]),headMat,motors.length),tail:batch(new T.BoxGeometry(.1,.07,.03).translate(0,.66,.9),tailMat,motors.length)};
+    motorBatch.lamp.castShadow=motorBatch.tail.castShadow=false;
+  }).catch(e=>console.warn('Trafik motorları yüklenemedi:',e?.message||e));
+  const motorColors=MOTOR_RENK.map(c=>new T.Color(c)),helmets=[0x202326,0xf0eee8,0xb3261e,0x2a4d7a,0xe2b32c].map(c=>new T.Color(c));
+  const euler=new T.Euler(0,0,0,'YXZ');
+  function drawMotors(eye,air){
+    if(!motorBatch)return;
+    const B=motorBatch,n=[0,0];let k=0;
+    motors.forEach((c,i)=>{
+      const ex=c.x-eye.x,ez=c.z-eye.z,d2=ex*ex+ez*ez;
+      if(air||d2>(lowPower?8100:32400)||(d2>100&&ex*gaze.x+ez*gaze.z<-6))return;
+      matrix.makeRotationFromEuler(euler.set(0,c.yaw-Math.PI/2,c.lean)).setPosition(c.x,.065,c.z);
+      B.bike.setMatrixAt(k,matrix);B.bike.setColorAt(k,motorColors[c.tint]);B.lamp.setMatrixAt(k,matrix);B.tail.setMatrixAt(k,matrix);k++;
+      const R=B.riders[c.rider],j=n[c.rider]++;R.setMatrixAt(j,matrix);R.setColorAt(j,helmets[i%helmets.length]);
+    });
+    B.bike.count=B.lamp.count=B.tail.count=k;B.riders.forEach((r,i)=>{r.count=n[i];});
+    B.lamp.visible=B.tail.visible=headLights.visible;
+    for(const o of [B.bike,...B.riders,B.lamp,B.tail]){o.instanceMatrix.needsUpdate=true;if(o.instanceColor)o.instanceColor.needsUpdate=true;}
+  }
   const update=(dt,camera)=>{
-    for(const {members,limit} of queues){
+    for(const {members,limit,gap=5.85} of queues){
       // Her araç için önceki karede öndeki tamponun konumunu kullan.
       for(let i=0;i<members.length;i++){
         const car=members[i],ahead=members[(i+1)%members.length];
-        let space=T.MathUtils.euclideanModulo(ahead.s-car.s,car.p.len)-5.85;
+        let space=ahead===car?1e3:T.MathUtils.euclideanModulo(ahead.s-car.s,car.p.len)-gap;
         if(signal.stop&&car.s<=limit+.001)space=Math.min(space,limit-car.s);
         const desired=Math.sqrt(7*Math.max(0,space));
         car.velocity=Math.min(car.speed,(car.velocity??car.speed)+dt*2.65,desired);
         car.step=Math.max(0,Math.min(space,car.velocity*dt));
       }
     }
-    cars.forEach((c,i)=>{
+    const advance=c=>{
       // Önünde oyuncu varsa ya da çarpıştıysa fren (carpisma.js hold verir).
       if(c.hold>0){c.hold-=dt;c.velocity=0;}
       c.s=T.MathUtils.euclideanModulo(c.s+(c.hold>0?0:(c.step??c.dir*c.speed*dt)),c.p.len);
@@ -239,13 +281,16 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
       // Çarşı girişindeki yaya meydanını ve heykelleri açık tut.
       if(c.sign) {
         const distance=Math.hypot(point.x+35.4,point.z-.6);
-        const bypass=c.sign*((c.lane===0?5:1.7)-c.sign*across(point.x,point.z));
+        const bypass=c.sign*((c.motor?3.35:c.lane===0?5:1.7)-c.sign*across(point.x,point.z));
         offset=T.MathUtils.lerp(bypass,offset,T.MathUtils.smootherstep(distance,10,31));
       }
       c.x=point.x-dz*offset;
       c.z=point.z+dx*offset;
-      c.yaw=Math.atan2(-dz,dx);
-    });
+      const yaw=Math.atan2(-dz,dx);
+      if(c.motor&&dt>0){const t=Math.atan2(Math.sin(yaw-c.yaw),Math.cos(yaw-c.yaw));c.yaw+=t*Math.min(1,dt*5);c.lean+=(T.MathUtils.clamp(t*.9,-.4,.4)-c.lean)*Math.min(1,dt*4);}
+      else c.yaw=yaw;
+    };
+    cars.forEach(advance);motors.forEach(advance);
     let nearCount=0,farCount=0;
     const eye=camera.position,range=lowPower?24:46,air=eye.y>60;
     camera.getWorldDirection(gaze);
@@ -268,8 +313,9 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
       if(batch[0].instanceColor)batch[0].instanceColor.needsUpdate=true;
     }
     if(headLights.visible){headLights.instanceMatrix.needsUpdate=tailLights.instanceMatrix.needsUpdate=true;}
+    drawMotors(eye,air);
   };
-  update.fleet=fleet;update.moving=cars.length;
+  update.fleet=all;update.moving=cars.length+motors.length;update.motors=motors;update.roads=roads;
   update.setNight=night=>{
     reflectStrength.value=night ? .15 : 1;
     headLights.visible=tailLights.visible=!!night && cars.length>0;

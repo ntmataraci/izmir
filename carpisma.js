@@ -111,7 +111,7 @@ export function createCollisions({ scene, world, getPlayer, toast = () => {}, on
       const co = Math.cos(c.yaw), si = Math.sin(c.yaw);
       // aracın yerel ekseni: +x burun yönü (cos yaw, -sin yaw), +z yan (sin yaw, cos yaw)
       const lx = dx * co - dz * si, lz = dx * si + dz * co;
-      const ox = CAR_HL + R_PLAYER - Math.abs(lx), oz = CAR_HW + R_PLAYER - Math.abs(lz);
+      const ox = (c.hl || CAR_HL) + R_PLAYER - Math.abs(lx), oz = (c.hw || CAR_HW) + R_PLAYER - Math.abs(lz);
       if (ox <= 0 || oz <= 0) continue;
       // En az içeri girilen eksenden dışarı it
       let nlx = 0, nlz = 0;
@@ -133,7 +133,7 @@ export function createCollisions({ scene, world, getPlayer, toast = () => {}, on
       const c = fleet[i]; if (c.x == null) continue;
       const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 100) continue;
       const co = Math.cos(c.yaw), si = Math.sin(c.yaw), lx = dx * co - dz * si, lz = dx * si + dz * co;
-      if (lx > 0 && lx < CAR_HL + 6 && Math.abs(lz) < CAR_HW + .8) c.hold = Math.max(c.hold || 0, .6);
+      if (lx > 0 && lx < (c.hl || CAR_HL) + 6 && Math.abs(lz) < (c.hw || CAR_HW) + .8) c.hold = Math.max(c.hold || 0, .6);
     }
   }
 
@@ -181,7 +181,7 @@ export function createCollisions({ scene, world, getPlayer, toast = () => {}, on
       if (c.x == null) continue;
       const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 9) continue;
       const co = Math.cos(c.yaw), si = Math.sin(c.yaw);
-      if (Math.abs(dx * co - dz * si) < CAR_HL + pad && Math.abs(dx * si + dz * co) < CAR_HW + pad) return true;
+      if (Math.abs(dx * co - dz * si) < (c.hl || CAR_HL) + pad && Math.abs(dx * si + dz * co) < (c.hw || CAR_HW) + pad) return true;
     }
     return false;
   }

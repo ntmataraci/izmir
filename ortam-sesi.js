@@ -3,16 +3,34 @@ import { EVENING_SPOTS } from './sahil.js';
 // Ortam sesi: kıyıya vuran dalgalar, köpük hışırtısı, rüzgâr, martılar, şehir uğultusu,
 // uzaktan geçen arabalar, gece cırcır böcekleri, akşam/gece kayalıkta akustik gitar,
 // çimlerde oturan grupların hafif konuşma mırıltısı ve ara sıra vapur düdüğü.
-// Hepsi Web Audio ile üretilir (dosya yüklemez). Karışım, oyuncunun kıyıya uzaklığına,
+// Çarşıda gerçek kalabalık kaydı, ayak sesleri ve çay bardakları;
+// sakin mahalle sokaklarında serçeler duyulur. Deniz yalnız kıyıda işitilir.
+// Kalabalık dışında hepsi Web Audio ile üretilir. Karışım, oyuncunun kıyıya uzaklığına,
 // denizin hangi yanda kaldığına (stereo) ve gece/gündüze göre sürekli ayarlanır.
-export function createAmbience({ shore }) {
+// Kemal Paşa Caddesi ekseni (carsi.js cephelerinin ortası): çarşı girişinden Anayasa Meydanı yönüne.
+const BAZAAR = [[-66, -35], [-145, -99], [-215, -148], [-302, -210]];
+export function bazaarLevel(x, z) {
+  let best = Infinity;
+  for (let i = 0; i < BAZAAR.length - 1; i++) {
+    const [ax, az] = BAZAAR[i], dx = BAZAAR[i + 1][0] - ax, dz = BAZAAR[i + 1][1] - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+  }
+  const k = Math.max(0, Math.min(1, 1 - (best - 12) / 58)); // 12 m'ye kadar tam, 70 m'de sıfır
+  return k * k * (3 - 2 * k);
+}
+// Deniz: ilk 10 m'de tam, 85 m'de tamamen susar.
+export const seaLevel = d => Math.max(0, Math.min(1, 1 - (d - 10) / 75)) ** 1.6;
+
+// crowd(): sahnedeki yayalar; kalabalık sesi çevredeki gerçek insan sayısını da izler.
+export function createAmbience({ shore, crowd = () => [] }) {
   let ac = null, master = null, on = false, pumpTimer = 0;
   let pink, brown, rev, seaPan, waveBus, bedSea, wind, windBp, city, nightBus, sfx;
   let guitarBus, guitarPan, chatBus, chatPan;
-  let rainBus, rideBus, bazaarBus, radioBus, radioOn = false, rainOn = false, rideSp = 0;
+  let rainBus, rideBus, crowdBus, stepBus, windBus, birdBus, radioBus, radioOn = false, rainOn = false, rideSp = 0, moto = null;
   let outboard=null, windK=.4; // windK: 0 sakin .. 1 rüzgârlı (havadan gelir)
-  const mix = { sea: .6, city: .4, pan: 0, night: false, pier: false, guitar: 0, guitarPan: 0, chat: 0, chatPan: 0, bazaar: 0 };
-  const next = { wave: 0, gull: 0, car: 0, cricket: 0, horn: 0, gust: 0, guitar: 0, chat: 0, radio: 0 };
+  const mix = { sea: .6, city: .4, pan: 0, night: false, pier: false, guitar: 0, guitarPan: 0, chat: 0, chatPan: 0, crowd: 0, quiet: 0 };
+  const next = { wave: 0, gull: 0, car: 0, cricket: 0, horn: 0, gust: 0, guitar: 0, chat: 0, radio: 0, step: 0, glass: 0, sparrow: 0 };
   const R = Math.random, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
   // Döngüde tıklama olmasın diye başı/sonu harmanlanmış stereo gürültü.
@@ -48,7 +66,7 @@ export function createAmbience({ shore }) {
 
   // Dıştan takma motor: ateşleme darbeleri, mekanik titreşim ve pervane suyu.
   // Kayığa binerken başlatılır, karaya dönünce kaynaklar serbest bırakılır.
-  function startOutboard(){
+  function startOutboard(land=false){ // land: motosiklet; su sesi yok, devir daha yüksek
     const engine=gain(0),wash=gain(0),sources=[];
     engine.connect(master);wash.connect(master);
     // Ateşleme darbesi: üst harmonikler güçlü, böylece ses bas uğultusu değil "tırıl tırıl" olur.
@@ -79,12 +97,12 @@ export function createAmbience({ shore }) {
       set(speed,anchored){
         const t=ac.currentTime,load=anchored?0:clamp(Math.abs(speed)/(speed<0?6:10));
         const rpm=Math.sqrt(load);
-        pulse.frequency.setTargetAtTime(26+94*rpm,t,.16);
+        pulse.frequency.setTargetAtTime((26+94*rpm)*(land?1.3:1),t,.16);
         exhaust.frequency.setTargetAtTime(1100+2600*load,t,.2);
         band.frequency.setTargetAtTime(1500+1700*rpm,t,.15);
         engine.gain.setTargetAtTime(anchored?0:.07+.07*load,t,.09);
         cutoff.frequency.setTargetAtTime(1050+4650*load,t,.32);
-        wash.gain.setTargetAtTime(.12+.7*load,t,.26);
+        wash.gain.setTargetAtTime(land?0:.12+.7*load,t,.26);
       },
       stop(){
         const t=ac.currentTime;
@@ -117,7 +135,7 @@ export function createAmbience({ shore }) {
 
     // Rüzgâr: bant geçiren filtre, frekansı ve gücü rastgele hamlelerle değişir.
     windBp = filter('bandpass', 520, .55); wind = gain(.03);
-    chain(loopSrc(pink, 6.2), windBp, wind, panner(.25), master);
+    windBus = gain(1); chain(loopSrc(pink, 6.2), windBp, wind, panner(.25), windBus, master);
     const wind2 = gain(.4); chain(loopSrc(pink, 2.7), filter('bandpass', 950, 1.2), wind2, wind);
 
     // Şehir: çok alçak trafik uğultusu + uzak lastik hışırtısı.
@@ -135,11 +153,69 @@ export function createAmbience({ shore }) {
     chain(chatBus, filter('highpass', 180, .6), filter('lowpass', 2400, .6), chatPan, master);
     rainBus = gain(0); chain(loopSrc(pink, 3.1), filter('bandpass', 2200, .4), rainBus, master);
     rideBus = gain(0); chain(loopSrc(pink, 7.4), filter('bandpass', 650, .7), rideBus, master);
-    bazaarBus = gain(0); chain(loopSrc(brown, 1.9), filter('bandpass', 420, .8), bazaarBus, master);
+    crowdBus = gain(0); crowdBus.connect(master);
+    stepBus = gain(0); stepBus.connect(master);
+    birdBus = gain(0); birdBus.connect(master); birdBus.connect(rev);
+    const babbleReady = crowdLoop().then(nz => { chain(loopSrc(nz, R() * nz.end), filter('highpass', 140, .6), crowdBus); }).catch(e => console.warn('Kalabalık kaydı yüklenemedi', e));
     radioBus = gain(0); chain(radioBus, filter('lowpass', 2600, .6), master);
     const t = ac.currentTime;
     for (const k in next) next[k] = t + .3 + R() * 2;
     next.horn = t + 40 + R() * 60;
+    return babbleReady;
+  }
+
+  // Kalabalık: gerçek bir yaya meydanı kaydı (DrTrumpet, CC BY-SA 4.0, bkz. OKU.txt).
+  // Sonu başına harmanlanır, böylece döngüde kesinti duyulmaz.
+  async function crowdLoop() {
+    const res = await fetch('./models/assets/carsi-kalabalik.mp3'); if (!res.ok) throw new Error('HTTP ' + res.status);
+    const raw = await ac.decodeAudioData(await res.arrayBuffer()), sr = raw.sampleRate, skip = Math.floor(sr * .1); // MP3 baş/son boşluğu
+    const f = sr * 3, n = raw.length - 2 * skip - f, buf = ac.createBuffer(2, n, sr);
+    let sum = 0;
+    for (let c = 0; c < 2; c++) {
+      const s = raw.getChannelData(Math.min(c, raw.numberOfChannels - 1)).subarray(skip), d = buf.getChannelData(c);
+      for (let i = 0; i < n; i++) { d[i] = i < f ? s[i] * Math.sin(i / f * Math.PI / 2) + s[n + i] * Math.cos(i / f * Math.PI / 2) : s[i]; sum += d[i] * d[i]; }
+    }
+    const k = .12 / Math.sqrt(sum / (2 * n) || 1);
+    for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) d[i] *= k; }
+    return { buf, end: n / sr };
+  }
+  // Yanından geçen birinin taş zemindeki adımları.
+  function footsteps(t) {
+    const n = 5 + Math.floor(R() * 6), gap = .46 + R() * .14, heel = R() < .35, side = R() < .5 ? -1 : 1;
+    for (let k = 0; k < n; k++) {
+      const a = t + k * gap + R() * .015, u = k / (n - 1), s = oneShot(pink, a, .1), g = gain(0);
+      const bp = filter('bandpass', (heel ? 1900 : 850) * (.92 + R() * .16), heel ? 2.5 : 1.1), p = panner(side * (1 - 2 * u) * .8);
+      g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime((.25 + .75 * Math.sin(Math.PI * u)) * (heel ? .5 : .6), a + .004); g.gain.exponentialRampToValueAtTime(.0001, a + .08);
+      chain(s, bp, g, p, stepBus); cleanup(s, bp, g, p);
+    }
+    return n * gap * (.4 + R() * .8);
+  }
+  // İnce belli bardakta çay kaşığı.
+  function teaGlass(t) {
+    const n = 2 + Math.floor(R() * 5), f = 2700 + R() * 900, p = panner((R() - .5) * 1.5), far = .012 + R() * .025;
+    p.connect(stepBus);
+    for (let k = 0; k < n; k++) {
+      const a = t + k * (.13 + R() * .03);
+      [1, 2.32].forEach((m, i) => {
+        const o = ac.createOscillator(), g = gain(0); o.frequency.value = f * m * (.99 + R() * .02);
+        g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(far * (i ? .4 : 1), a + .002); g.gain.exponentialRampToValueAtTime(.00001, a + .16);
+        chain(o, g, p); o.start(a); o.stop(a + .18); cleanup(o, g);
+      });
+    }
+    return 4 + R() * 9;
+  }
+  function sparrow(t) {
+    const n = 2 + Math.floor(R() * 6), f = 3300 + R() * 1300, p = panner((R() - .5) * 1.7), far = .012 + R() * .025;
+    p.connect(birdBus);
+    let a = t;
+    for (let k = 0; k < n; k++) {
+      const len = .05 + R() * .06, o = ac.createOscillator(), g = gain(0);
+      o.frequency.setValueAtTime(f * (.9 + R() * .1), a); o.frequency.exponentialRampToValueAtTime(f * (1.2 + R() * .15), a + len * .35); o.frequency.exponentialRampToValueAtTime(f * .82, a + len);
+      g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(far, a + .01); g.gain.linearRampToValueAtTime(0, a + len);
+      chain(o, g, p); o.start(a); o.stop(a + len + .02); cleanup(o, g);
+      a += len + .06 + R() * .16;
+    }
+    return a - t + .8 + R() * 5;
   }
 
   // --- Olaylar ---
@@ -337,17 +413,20 @@ export function createAmbience({ shore }) {
   // Zamanlayıcı: verilen ana kadar olayları önceden planlar (canlıda her 250 ms'de bir çağrılır).
   function pump(until) {
     const day = !mix.night;
-    while (next.wave < until) next.wave += mix.sea > .03 ? wave(next.wave) : 2;
+    while (next.wave < until) next.wave += mix.sea > .01 ? wave(next.wave) : 1;
     while (next.gull < until) next.gull += day && mix.sea > .15 && R() < .55 + mix.sea * .4 ? gull(next.gull) : 5 + R() * 6;
     while (next.car < until) next.car += mix.city > .2 && R() < (day ? .8 : .35) ? car(next.car) : 3 + R() * 4;
     while (next.cricket < until) next.cricket += mix.night ? crickets(next.cricket) : 3;
     while (next.guitar < until) next.guitar += mix.night && !mix.aboard && mix.guitar > .02 ? guitarPhrase(next.guitar) : .6;
     while (next.chat < until) next.chat += mix.night && !mix.aboard && mix.chat > .02 ? chatter(next.chat) : .6;
+    while (next.step < until) next.step += mix.crowd > .1 ? footsteps(next.step) + (1 - mix.crowd) * 3 : 1;
+    while (next.glass < until) next.glass += mix.crowd > .4 ? teaGlass(next.glass) : 3;
+    while (next.sparrow < until) next.sparrow += day && !rainOn && mix.quiet > .1 ? sparrow(next.sparrow) : 2;
     while (next.horn < until) next.horn += mix.sea > .25 && R() < .6 ? ferryHorn(next.horn) : 45 + R() * 45;
     while (next.gust < until) {
       const t = next.gust, d = 2.5 + R() * 4.5, strong = R(), nightK = mix.night ? .7 : 1;
       windBp.frequency.setTargetAtTime(320 + strong * 700, t, d * .45);
-      wind.gain.setTargetAtTime((.015 + strong * .045) * (.6 + mix.sea * .6) * nightK * (.45 + 1.6 * windK), t, d * .45);
+      wind.gain.setTargetAtTime((.015 + strong * .045) * nightK * (.45 + 1.6 * windK), t, d * .45);
       next.gust += d;
     }
     while (next.radio < until) {
@@ -366,7 +445,7 @@ export function createAmbience({ shore }) {
   }
   function applyMix(tc = .8) {
     const t = ac.currentTime;
-    bedSea.gain.setTargetAtTime(.45 * mix.sea * mix.sea + .02, t, tc);
+    bedSea.gain.setTargetAtTime(.45 * mix.sea * mix.sea, t, tc);
     waveBus.gain.setTargetAtTime(Math.pow(mix.sea, 1.4), t, tc);
     seaPan.pan.setTargetAtTime(mix.pan, t, tc);
     city.gain.setTargetAtTime(mix.city * (mix.night ? .55 : 1) * .9, t, tc);
@@ -377,10 +456,15 @@ export function createAmbience({ shore }) {
     chatPan.pan.setTargetAtTime(mix.chatPan, t, .25);
     rainBus?.gain.setTargetAtTime(rainOn ? .14 : 0, t, .5);
     rideBus?.gain.setTargetAtTime(rideSp > 1 ? clamp(rideSp / 20, 0, .18) : 0, t, .2);
-    bazaarBus?.gain.setTargetAtTime(mix.bazaar * .08, t, .4);
+    // Rüzgâr hışırtısı dalgaya benzer: binaların arasında kısılır.
+    windBus.gain.setTargetAtTime(.2 + mix.sea, t, tc);
+    crowdBus.gain.setTargetAtTime(mix.crowd * (mix.night ? .6 : 1) * CROWD, t, tc);
+    stepBus.gain.setTargetAtTime(mix.crowd * (mix.night ? .18 : .24), t, tc);
+    birdBus.gain.setTargetAtTime(mix.night ? 0 : mix.quiet, t, tc);
     radioBus?.gain.setTargetAtTime(radioOn ? .55 : 0, t, .3);
   }
 
+  const CROWD = .75; // çarşı kalabalığının ses düzeyi
   let lastMix = 0;
   return {
     get on() { return on; },
@@ -388,9 +472,11 @@ export function createAmbience({ shore }) {
     toggleRadio() { radioOn = !radioOn; if (ac && on) applyMix(.2); return radioOn; },
     setRain(v) { rainOn = !!v; if (ac && on) applyMix(.4); },
     setRideSpeed(v) { rideSp = v || 0; if (ac && on) applyMix(.2); },
+    // Motosiklet: hız oranı (0…1), inince null.
+    setMotor(v) { if (v == null || !ac || !on) { moto?.stop(); moto = null; return; } moto ??= startOutboard(true); moto.set(v * 9, false); },
     setWind(k) { windK = clamp(k); },
     // Oyuncunun/kameranın konumu, bakış yönü (fx,fz) ve gece bilgisi.
-    update(x, z, fx, fz, night, now = performance.now(), boat=null) {
+    update(x, z, fx, fz, night, now = performance.now(), boat=null, y = 1.7) {
       const changed=mix.aboard!==!!boat||mix.anchored!==boat?.anchored;
       if (!changed && now-lastMix < (boat?65:250)) return;
       lastMix=now;
@@ -400,14 +486,24 @@ export function createAmbience({ shore }) {
         outboard.set(boat.speed,boat.anchored);
       }else if(outboard){outboard.stop();outboard=null}
       if(boat){
-        mix.sea=1;mix.city=0;mix.pan=0;mix.night=!!night;
+        mix.sea=1;mix.city=0;mix.crowd=0;mix.quiet=0;mix.pan=0;mix.night=!!night;
         if(ac&&on)applyMix(changed ? .15 : .8);
         return;
       }
       const s = shore(x, z), d = s.d;
-      mix.sea = d === Infinity ? 0 : clamp(1 - (d - 6) / 130) ** 1.5;
-      mix.city = .2 + .8 * clamp((d - 25) / 140);
-      mix.bazaar = x > -280 && x < -20 && z < 0 && z > -240 ? .8 : 0;
+      // Çevredeki insanlar: 35 m içindekiler, yakın olan daha çok sayılır.
+      let near = 0;
+      for (const w of crowd()) {
+        const q = Math.hypot(w.x - x, w.z - z, (w.y || 0) + 1.7 - y);
+        if (q < 35) near += 1 - q / 35;
+      }
+      const bazaar = bazaarLevel(x, z) * clamp(1 - (y - 12) / 50); // kuş bakışında uğultu uzakta kalır
+      mix.crowd = clamp(Math.max(bazaar * (.75 + .25 * clamp(near / 10)), .7 * clamp((near - 2) / 12)));
+      // Çarşının cepheleri denizi örter.
+      mix.sea = d === Infinity ? 0 : seaLevel(d) * (1 - bazaar);
+      // Çarşı yaya bölgesi: trafik yalnız uzaktan gelir.
+      mix.city = (.2 + .8 * clamp((d - 25) / 140)) * (1 - .75 * bazaar);
+      mix.quiet = clamp(1 - mix.sea * 1.5) * clamp(1 - mix.crowd * 1.6);
       mix.night = !!night;
       const dx = s.x - x, dz = s.z - z, L = Math.hypot(dx, dz), F = Math.hypot(fx, fz) || 1;
       mix.pan = L > 3 ? clamp((dx * -fz / F + dz * fx / F) / L * .75, -.75, .75) : 0;
@@ -440,8 +536,9 @@ export function createAmbience({ shore }) {
       if (on) { applyMix(.05); const t = ac.currentTime; for (const k in next) next[k] = Math.max(next[k], t + .2); pumpTimer = setInterval(() => !document.hidden && pump(ac.currentTime + 1.2), 250); pump(t + 1.2); }
       return on;
     },
+    get mix() { return { ...mix }; },
     // Test için: çevrim dışı bir bağlamda belirli bir karışımı baştan sona üretir.
     _engine: (ctx, speed) => _engineTest(ctx, speed),
-    _offline(ctx, m, sec) { Object.assign(mix, m); build(ctx); on = true; master.gain.value = .65; applyMix(.01); pump(sec); }
+    async _offline(ctx, m, sec) { Object.assign(mix, m); await build(ctx); on = true; master.gain.value = .65; applyMix(.01); pump(sec); }
   };
 }

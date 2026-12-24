@@ -39,7 +39,8 @@ index.html dosyasına doğrudan çift tıklamak yerine yukarıdaki yöntemi kull
 
 KONTROLLER
 WASD / yön tuşları: Yürü
-Fareyle basılı tutup sürükle: Etrafına bak
+Sol tuşla sürükle: Etrafına bak; koşarken karakterin yönü değişmez, bırakınca kamera arkasına döner
+Sağ tuşla sürükle: Karakterin yönünü çevir (telefonda sağdan sürüklemek de yönü çevirir)
 Shift: Hızlan
 Q / E: Bakış yönünü çevir
 Beni gezdir: Otomatik tur
@@ -283,10 +284,18 @@ Mahallenin delikanlısı, Kordon'un abisi, Karşıyaka efsanesi.
 Deneme için bağlantıya ?olay=kavga (kapkac, kalp, sogus, kayip, turist, simit) eklenebilir.
 
 ORTAM SESİ
-Üst çubuktaki hoparlör düğmesi ortam sesini açar/kapatır (dosya yok, tarayıcıda üretilir).
+Üst çubuktaki hoparlör düğmesi ortam sesini açar/kapatır (çarşı kalabalığı kayıttır, gerisi tarayıcıda üretilir).
 Kıyıda dalgalar kabarıp vurur, köpük çekilir; deniz hangi yandaysa ses o kulaktan gelir.
-Gündüz martılar öter, ara sıra uzaktan vapur düdüğü duyulur. İçeri girdikçe deniz azalır,
-trafik uğultusu ve geçen arabalar artar. Gece martılar susar, cırcır böcekleri başlar.
+Gündüz martılar öter, ara sıra uzaktan vapur düdüğü duyulur. Deniz sesi kıyıdan
+uzaklaştıkça azalır, yaklaşık 85 m içeride tamamen susar; çarşı girişinde binalar da denizi örter.
+Çarşıda kalabalık, ayak sesleri ve çay bardakları duyulur. Kalabalık sesi
+çevredeki yaya sayısını da izler (ör. Muzaffer İzgü Sokak), gece hafifler. Mahalle sokaklarında trafik uğultusu,
+geçen arabalar ve gündüz serçeler vardır. Ayar yeri: ortam-sesi.js (seaLevel, bazaarLevel, CROWD).
+Önceki kod: yedek/kod-2026-12-24-ortam-sesi-oncesi.zip
+Kalabalık kaydı: models/assets/carsi-kalabalik.mp3 · "2023-Mai-20 15h35min Stephansplatz voller Gemurmel", DrTrumpet,
+Wikimedia Commons, CC BY-SA 4.0 (creativecommons.org/licenses/by-sa/4.0). Oyunda döngüye alınıp ses düzeyi ayarlanır.
+Kaynak: commons.wikimedia.org/wiki/File:2023-Mai-20_15h35min_Stephansplatz_voller_Gemurmel.wav
+Gece martılar susar, cırcır böcekleri başlar.
 Hava panelindeki "Rüzgârlı" seçeneği (ya da ?hava=ruzgarli) denizi dalgalandırır, dalga tepelerinde
 beyaz köpük çıkar; dalga ve rüzgâr sesi de güçlenir. Yağmurlu havada deniz orta, açık havada sakin.
 
@@ -417,3 +426,38 @@ BULVARLAR
 - bulvar.js: Yalı Bulvarı, Girne, Atatürk, Bahriye Üçok, Hidayet Erzeybek gibi bölünmüş yollarda gidiş ve geliş ayrı, ikişer şeritli tek yönlü yollardır. Haritada birbirine fazla yakın olan yönler en az 2 m refüj sığacak kadar dışa açılır (eskiden üst üste binip çizgileri titretiyordu).
 - Refüjde bordür, çim, palmiye/ağaç ve çift kollu direkler var; sokak direkleri taşıt yolunun üstüne konmaz. Işıklı geçit (gecit.js) iki yolu da kapsar.
 - Şerit ve refüj genişlikleri yaklaşık değerlerdir.
+
+SAHİL GERÇEKÇİLİĞİ (24.12.2026)
+- sahil-dokusu.js: gri taş gezinti ve hissedilebilir şerit, çim bordürü, bisiklet yolu ve gezinti kenarı çalıları, ılgınlar,
+  düzensiz aralıklı palmiyeler, tek kollu direkler, beton-ahşap banklar, gölgelikler ve pusta kaybolmayan karşı kıyı silueti.
+- Referans: İzmir Büyükşehir Belediyesi fotoğrafları (izmir.bel.tr, haber 43832). Renkli panolu duvar çıplak betona,
+  kırmızı bisiklet yolu fotoğraflardaki gibi maviye çevrildi. Kaya dolgu yalnız balıkçı rıhtımında ve Bostanlı yönünde.
+- Konumlar ve ölçüler fotoğraftan yaklaşık çıkarıldı, saha ölçümü değildir.
+- Önceki kod: yedek/kod-2026-12-24-sahil-oncesi.zip
+
+PALTOLU KADIN KARAKTERİ (24.12.2026)
+- models/kadin.glb: "woman in coat" poz setinin renkli önden duruşu. 24 bin üçgen, 1,4 MB.
+- İskelet ve Idle/Walk animasyonları models/yayalar/hannah_casual.glb dosyasından uyarlandı.
+- Karakter ekranında "Defne" adıyla seçilir (ad: oyuncu-karakter.js, CHARACTERS); bir kopyası sahilde yürür (karakter.js).
+- Kaynak dosya (models/assets/woman in coat 3d model.glb, 150 MB) oyunda yüklenmez.
+
+SİYAH ELBİSELİ KADIN (24.12.2026)
+- elbiseli-kadin.js: Priya modelinin giysisi, saçı ve çizmesi kodla değiştirilir. Kurgusal karakter, gerçek bir kişinin benzerliği değildir.
+- Karakter ekranında "Selin"; sahilde bir kopyası bankta oturur, biri ayakta durur (sahil.js).
+- Üç yapay zekânın modelleri ve görselleri: yedek/model-karsilastirma/
+
+MOTOSİKLET, YENİ YAYALAR, HEYKEL VE YEMEK STANDI
+- Trafikte 8 ayrı renkte, kasklı sürücülü motorlar gider: bulvarda şerit arasından, öbür yollarda sağdan (trafik.js, motor.js).
+- Kiralık bisiklet duraklarının yakınında ikişer motor durur. C: bin / in (25 TL), W/S: gaz / fren, A/D: dön, Boşluk: korna.
+- Renkler motor.js içindeki MOTOR_RENK listesinde; bulvardaki motor sayısı trafik.js içindeki 150 (m aralık) değerinde.
+- Dört yeni yaya, her birinden bir tane: karakter.js, KARAKTERLER ve YERLER listeleri (modeller models/npc/).
+- Cumhuriyet Meydanı'ndaki atlı anıt: models/atli-anit.glb. Sahil Pilavcısı: models/sokak-standi.glb (sokak-standi.js).
+- models/assets içindeki büyük kaynak modelleri oyun yüklemez; oyunda sadeleştirilmiş kopyaları kullanılır.
+
+MEVSİMLER VE KAR TOPU SAVAŞI
+- Sonbahar: ağaçlar sararır, yapraklar uçuşur ve yere birikir. Kış: ağaçlar seyrelir, sahilde kar, kardan adamlar ve
+  kar topu oynayan gruplar olur. Bahar: ağaçların bir kısmı çiçek açar. (mevsim.js, bahcelievler.js)
+- Yayalar yazın kısa kollu, şort, etek; kışın kazak, kaban, atkı, bere, bot ve çizme giyer (kiyafet.js).
+- Kar topu savaşı yalnız kışın, sahil durağının (2) yanındaki karlı alanda. Boşluk: başlat; basılı tut: güç, bırak: at.
+  Shift: siper al, Esc: çekil. 90 saniye, 4 rakip, ödül 150 TL (hiç vurulmazsan +100) ve 30 Ün.
+- Zorluk kar-topu.js başındaki SURE, CAN, RAKIP_CAN ve yapayZeka içindeki 1.8 (atış dağınıklığı, büyüdükçe kolay).

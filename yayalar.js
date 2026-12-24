@@ -1,5 +1,6 @@
 import {dress,lookFor,KADIN,setSeason as setSeasonLooks} from './kiyafet.js';
 import * as T from './vendor/three.module.min.js';
+import { karPozu, karPozuGeri } from './mevsim.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { clone as cloneSkinned } from './vendor/SkeletonUtils.js';
 
@@ -163,13 +164,13 @@ export function createCrowd(scene, people, pick, lowPower) {
   const owner = [];
   let paintVersion = 0;
   function paint(w, s) {
-    const {shirt,pants,shoe:leather}=w.look;
+    const {shirt,pants,shoe:leather,kol,paca,bot,etek,bere}=w.look;
     for (const part of [neck,face,nose]) tint(part,s,w.skin);
-    tint(hair,s,w.hairTone); tint(coat,s,shirt); tint(hip,s,pants);
+    tint(hair,s,bere??w.hairTone); tint(coat,s,shirt); tint(hip,s,etek??pants);
     for (let k = s*2; k < s*2+2; k++) {
       tint(eyes,k,0x493a31); tint(hand,k,w.skin);
-      tint(thigh,k,pants); tint(shin,k,pants); tint(shoe,k,leather);
-      tint(sleeve,k,shirt); tint(forearm,k,[1,2,4].includes(w.asset.model)||season!=='yaz'?shirt:w.skin);
+      tint(thigh,k,etek??pants); tint(shin,k,paca?w.skin:bot>.3?leather:pants); tint(shoe,k,leather);
+      tint(sleeve,k,shirt); tint(forearm,k,kol===2?w.skin:shirt);
     }
     owner[s] = w; w.painted = paintVersion;
   }
@@ -255,7 +256,9 @@ export function createCrowd(scene, people, pick, lowPower) {
       }
       const distance = w.phase * w.height / 4.8;
       action.time = moving&&!w.waiting ? (distance / (asset.stride * scale) % 1) * asset.walk.duration : 0;
+      karPozuGeri(root);
       mixer.update(0);
+      karPozu(root, w);
       root.updateMatrix();
       shadows.setMatrixAt(i, root.matrix);
     }

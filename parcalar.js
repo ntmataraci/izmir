@@ -62,7 +62,7 @@ export function createChunks({ scene, renderer, coarse = false }) {
     for (const list of buckets.values()) {
       const cell = new T.InstancedMesh(o.geometry, o.material, list.length);
       cell.castShadow = o.castShadow; cell.receiveShadow = o.receiveShadow;
-      cell.renderOrder = o.renderOrder; cell.name = (o.name || 'küme') + '-parça';
+      cell.renderOrder = o.renderOrder; if (o.customDepthMaterial) cell.customDepthMaterial = o.customDepthMaterial; cell.name = (o.name || 'küme') + '-parça';
       list.forEach((i, j) => {
         o.getMatrixAt(i, m); cell.setMatrixAt(j, m);
         if (o.instanceColor) { o.getColorAt(i, c); cell.setColorAt(j, c); }

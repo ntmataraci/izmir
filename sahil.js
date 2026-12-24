@@ -1,4 +1,5 @@
 import {dress,lookFor,KADIN,seasonVersion} from './kiyafet.js';
+import {giydir,oturt} from './elbiseli-kadin.js';
 import * as T from './vendor/three.module.min.js';
 import { clone as cloneSkinned } from './vendor/SkeletonUtils.js';
 import { amazonlar } from './anitlar.js';
@@ -28,7 +29,7 @@ function rod(parent,color,start,end,radius,tip=radius) {
 }
 
 // Bütün hedefler karakterin kendi koordinatlarında. Eklem uzunlukları iskeletten gelir.
-function poseRig(root) {
+export function poseRig(root) {
   const bone = name => root.getObjectByName('mixamorig'+name);
   const rest = new Map();
   function point(node) {
@@ -451,11 +452,34 @@ export function createWaterfront(scene,assets,benches,lowPower,guests,diners=[],
     });
   });
   let coastIndex=0;
+  // Siyah elbiseli kadın: iskele yakınındaki bankta oturur; ayaktaki kopyası daha ileride denizi izler.
+  const yakin=(x,z,min=0)=>benches.filter(b=>b.seaside&&!b.occupied&&Math.hypot(b.x-x,b.z-z)>=min).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0];
+  const bank=yakin(-96,124);
+  if(bank){
+    bank.elbiseli=true;
+    add('Elbiseli kadın (oturan)',5,bank.x,bank.y,bank.z,bank.rotation,(root,rig)=>{
+      giydir(root);oturt(root,rig);
+      const head=rig.bone('Head'),q=head.quaternion.clone(),e=new T.Euler(),d=new T.Quaternion();
+      return time=>{e.set(.03*Math.sin(time*.6),.22*Math.sin(time*.23),0);head.quaternion.copy(q).multiply(d.setFromEuler(e))};
+    });
+    sites.at(-1).ozel=true;
+    const b=yakin(bank.x,bank.z,45);
+    if(b){
+      const c=Math.cos(b.rotation),s=Math.sin(b.rotation);
+      add('Elbiseli kadın (ayakta)',5,b.x+c*2.1+s*1.5,b.y,b.z-s*2.1+c*1.5,b.rotation+.25,(root,rig)=>{
+        giydir(root);
+        const head=rig.bone('Head'),chest=rig.bone('Spine2'),q=head.quaternion.clone(),k=chest.quaternion.clone(),e=new T.Euler(),d=new T.Quaternion();
+        return time=>{e.set(0,.3*Math.sin(time*.19),0);head.quaternion.copy(q).multiply(d.setFromEuler(e));e.set(.012*Math.sin(time*1.5),0,0);chest.quaternion.copy(k).multiply(d.setFromEuler(e))};
+      });
+      sites.at(-1).ozel=true;
+    }
+  }
   // Oyuncunun oturabileceği boş bank yerleri (yüz bankın önüne bakar).
   const freeSeats=[];
   const benchSeat=(b,offset)=>freeSeats.push({x:b.x+Math.cos(b.rotation)*offset,z:b.z-Math.sin(b.rotation)*offset,y:b.y,
     face:[Math.sin(b.rotation),Math.cos(b.rotation)],bench:true,name:b.seaside?'Sahil bankı':'Bank'});
   for(const [i,b] of benches.entries()) {
+    if(b.elbiseli)continue;
     if(!b.occupied && !b.seaside && i%3!==0){benchSeat(b,-.4);benchSeat(b,.4);continue;}
     const drinks=b.seaside && (coastIndex++%3===0 || Math.hypot(b.x+96,b.z-124)<38);
     if(!drinks)benchSeat(b,-.42);
@@ -516,7 +540,7 @@ export function createWaterfront(scene,assets,benches,lowPower,guests,diners=[],
       if(!site.root) {
         const root=cloneSkinned(asset.template);
         root.name=site.name;
-        if(site.scale===1)site.dressUp=dress(root,asset.model);
+        if(site.scale===1&&!site.ozel)site.dressUp=dress(root,asset.model);
         const mixer=new T.AnimationMixer(root);
         mixer.clipAction(asset.idle).play();
         mixer.update(.05);

@@ -22,12 +22,15 @@ import { addNeighborhood, pavingTexture, neighborhoodStreet, foliage, leafMats }
 import { setSeason as setSeasonLooks } from './kiyafet.js';
 import { addVendors, addPubStaff } from './npc.js';
 import { addMusselCarts } from './midye.js';
+import { createSeasonScene } from './mevsim.js';
+import { addHorseMonument, addFoodStand } from './sokak-standi.js';
 import { addFarShore } from './karsikiyi.js';
 import { buildAsansor } from './asansor.js';
 import { buildKonak } from './konak.js';
 import { buildBostanli, AKSOY_COAST } from './bostanli.js';
 import { addCourt, addCoastalCourts } from './basket.js';
 import { addMonuments, amazonlar, anitIzi, anitMerkezi, insanHaklari } from './anitlar.js';
+import { addSeasideTower } from './saat-kulesi.js';
 import { createWaterfront } from './sahil.js';
 import { createCoastalNightLife } from './sahil-canli.js';
 import { cafeBlocked, cafeFootprint, cafeHeight, createCafe } from './bati-iskele.js';
@@ -36,6 +39,7 @@ import * as T from './vendor/three.module.min.js';
 import rawMap from './data/karsiyaka_osm.js';
 import {refineCamiArea} from './cami-plan.js';
 import {hizala} from './hizala.js';
+import {dressSeafront,silhouette,graniteTexture,siluetSis,naturalGrass} from './sahil-dokusu.js';
 import {bulvarla,paintBoulevard,layMedians,furnishMedians} from './bulvar.js';
 import {layPavements,plantStreets,lantern,bunting} from './sokak-dokusu.js';
 // Cepheler sokak çizgisine oturtulur (hizala.js); sonraki her şey düzeltilmiş haritayı kullanır.
@@ -316,8 +320,8 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     cobble: simpleTexture(256, (g, S) => { g.fillStyle = '#6f6c66'; g.fillRect(0, 0, S, S); for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { g.fillStyle = `hsl(35,${5 + tr() * 6}%,${50 + tr() * 14}%)`; g.beginPath(); g.ellipse(i * 16 + 8 + (tr() - .5) * 3, j * 16 + 8 + (tr() - .5) * 3, 7, 6.5, tr() * 3, 0, Math.PI * 2); g.fill(); } grain(g, S, S, 14); }),
     asphalt: simpleTexture(256, (g, S) => { g.fillStyle = '#4c5053'; g.fillRect(0, 0, S, S); for (let k = 0; k < 22; k++) { g.fillStyle = `rgba(${tr() < .5 ? '0,0,0' : '255,255,255'},${.03 + tr() * .045})`; g.beginPath(); g.arc(tr() * S, tr() * S, 10 + tr() * 40, 0, Math.PI * 2); g.fill(); } grain(g, S, S, 36); }),
     asphaltLined: (() => { const c = canvas(256, 512), g = c.getContext('2d'); g.fillStyle = '#484c4f'; g.fillRect(0, 0, 256, 512); grain(g, 256, 512, 36); g.fillStyle = 'rgba(25,27,29,.18)'; g.fillRect(46, 0, 38, 512); g.fillRect(172, 0, 38, 512); g.fillStyle = '#eceae0'; g.fillRect(125, 0, 5, 200); g.fillStyle = 'rgba(236,234,224,.88)'; g.fillRect(6, 0, 3.5, 512); g.fillRect(246.5, 0, 3.5, 512); return toTex(c); })(),
-    bikeLane: (() => { const c = canvas(128, 256), g = c.getContext('2d'); g.fillStyle = '#a84f3f'; g.fillRect(0, 0, 128, 256); grain(g, 128, 256, 22); g.fillStyle = 'rgba(245,242,234,.85)'; g.fillRect(4, 0, 4, 256); g.fillRect(120, 0, 4, 256); g.fillStyle = 'rgba(245,242,234,.55)'; g.fillRect(62, 0, 4, 110); return toTex(c); })(),
-    grass: simpleTexture(256, (g, S) => { g.fillStyle = '#738f4d'; g.fillRect(0, 0, S, S); for (let k = 0; k < 1100; k++) { g.fillStyle = `hsl(${78 + tr() * 24},${30 + tr() * 25}%,${28 + tr() * 24}%)`; g.fillRect(tr() * S, tr() * S, 2, 3 + tr() * 4); } grain(g, S, S, 18); }),
+    bikeLane: (() => { const c = canvas(128, 256), g = c.getContext('2d'); g.fillStyle = '#58a3c9'; g.fillRect(0, 0, 128, 256); grain(g, 128, 256, 22); g.fillStyle = 'rgba(245,242,234,.85)'; g.fillRect(4, 0, 4, 256); g.fillRect(120, 0, 4, 256); return toTex(c); })(),
+    grass: simpleTexture(256, (g, S) => { g.fillStyle = '#6e7a4a'; g.fillRect(0, 0, S, S); for (let k = 0; k < 2600; k++) { g.fillStyle = `hsl(${62 + tr() * 26},${20 + tr() * 18}%,${29 + tr() * 21}%)`; g.fillRect(tr() * S, tr() * S, 2, 3 + tr() * 4); } grain(g, S, S, 18); }),
   };
   const facade = [0, 1, 2, 3].map(facadeTexture), shopTex = shopTexture(), resTex = residentialGroundTexture();
   const facadeMats = facade.map(t => new T.MeshStandardMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: 0x000000, vertexColors: true, roughness: .88 }));
@@ -373,7 +377,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   const roofMat = new T.MeshStandardMaterial({ map: tex.roof, vertexColors: true, roughness: .95 });
   const tileMat = new T.MeshStandardMaterial({ map: tex.tile, vertexColors: true, roughness: .8 });
   const groundMat = new T.MeshStandardMaterial({ map: tex.paving, vertexColors: true, roughness: .95 });
-  const grassMat = new T.MeshStandardMaterial({ map: tex.grass, vertexColors: true, roughness: 1 });
+  const grassMat = naturalGrass(new T.MeshStandardMaterial({ map: tex.grass, vertexColors: true, roughness: 1 }));
   const stoneMat = new T.MeshStandardMaterial({ map: tex.stone, vertexColors: true, roughness: .9 });
   const cobbleMat = new T.MeshStandardMaterial({ map: tex.cobble, vertexColors: true, roughness: .95 });
   const asphaltMat = new T.MeshStandardMaterial({ map: tex.asphalt, vertexColors: true, roughness: .92 });
@@ -394,22 +398,27 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   const landExt = land.map(([x, z]) => [Math.abs(x - X0) < .5 ? X0 : Math.abs(x - X1) < .5 ? FAR : x, Math.abs(z - Z0) < .5 ? -FAR : z]);
   const white = colorOf(0xffffff);
   {
-    const g = new Builder(); g.flat(landExt, 0, colorOf(0xf4f1ea), 4); g.mesh(groundMat, { cast: false });
+    const g = new Builder(); g.flat(landExt, 0, colorOf(0xdedad0), 4); g.mesh(groundMat, { cast: false });
     const q = new Builder(); const qc = colorOf(0x9b968a);
-    for (let i = 0; i < landExt.length; i++) { const [ax, az] = landExt[i], [bx, bz] = landExt[(i + 1) % landExt.length]; if (Math.abs(ax - X0) < .5 && Math.abs(bx - X0) < .5) continue; q.wall(ax, az, bx, bz, -2.2, 0.08, 0, Math.hypot(bx - ax, bz - az) / 4, 0, .5, qc); }
-    q.ribbon(coast, 1.35, .11, colorOf(0xd6cfc0), 4, 4, -.35); q.mesh(stoneMat, { cast: false });
+    for (let i = 0; i < landExt.length; i++) { const [ax, az] = landExt[i], [bx, bz] = landExt[(i + 1) % landExt.length]; if (Math.abs(ax - X0) < .5 && Math.abs(bx - X0) < .5) continue; q.wall(ax, az, bx, bz, -2.2, 0.08, 0, Math.hypot(bx - ax, bz - az) / 4, 0, .5, qc);
+      // su hizasında yosunlu koyu bant
+      const wl = Math.hypot(bx - ax, bz - az) || 1, ox = -(bz - az) / wl * .02, oz = (bx - ax) / wl * .02;
+      if (Math.hypot(ax, az) < 2500) q.wall(ax + ox, az + oz, bx + ox, bz + oz, -.75, -.28, 0, wl / 4, 0, .1, colorOf(0x4a5138)); }
+    q.ribbon(coast, 1.35, .11, colorOf(0xd6cfc0), 4, 4, -.35); q.mesh(new T.MeshStandardMaterial({map:graniteTexture(),vertexColors:true,roughness:.92}), { cast: false });
     // Sahil boyunca taş tahkimat kayaları (Google Street View kıyı duvarı önü)
-    const rockColors = [0x8b867b, 0x78746a, 0x999286, 0x69665e];
+    const rockColors = [0x7d7a72, 0x6d6a62, 0x8a857a, 0x5d5b55];
     for (let i = 0; i < coast.length - 1; i++) {
       const [ax, az] = coast[i], [bx, bz] = coast[i + 1], L = Math.hypot(bx - ax, bz - az);
       if (L < 4) continue;
       const ux = (bx - ax) / L, uz = (bz - az) / L, nx = -uz, nz = ux; // deniz yönü
-      for (let s = 1.5; s < L - 1; s += 2.6 + hash(i * 19 + s) * 1.4) {
-        const rx = ax + ux * s + nx * (1.05 + hash(s * 7 + i) * .9);
-        const rz = az + uz * s + nz * (1.05 + hash(s * 7 + i) * .9);
+      // Duvarlı kesimde kıyı dik betondur; kaya yalnız balıkçı rıhtımında ve Bostanlı yönündeki tahkimatta
+      for (let row = 0; row < 2; row++) for (let s = 1 + row * .8; s < L - .6; s += 1.5 + hash(i * 19 + s + row) * .7) {
+        const h1 = hash(s * 7 + i + row * 3), out = .75 + row * 1.15 + h1 * .5;
+        const rx = ax + ux * s + nx * out, rz = az + uz * s + nz * out;
         if (Math.hypot(rx - 22, rz - 32) < 38) continue; // vapur iskelesi önünü açık bırak
-        const rSz = .65 + hash(i * 31 + s) * .75;
-        put('rock', rockColors[Math.floor(hash(s + i * 11) * rockColors.length)], rx, -.26, rz, rSz * 1.3, rSz * .62, rSz * 1.15, hash(s) * .6, hash(i + s) * 3.1, 0);
+        if (Math.hypot(rx + 88, rz - 136) > 26 && rx > -735) continue;
+        const rSz = .55 + hash(i * 31 + s + row) * .55;
+        put('rock', rockColors[Math.floor(hash(s + i * 11 + row) * rockColors.length)], rx, -.2 - row * .38, rz, rSz * 1.15, rSz * .85, rSz, hash(s) * .9, hash(i + s) * 6.2, hash(s * 3) * .5);
       }
     }
   }
@@ -514,7 +523,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
         }
       }
       else if (k === 'living_street') { cob.ribbon(pts, w, .06, white, 2, 2); for (const p of [pts[0], pts[pts.length - 1]]) cob.disc(p[0], p[1], w / 2, .059, white, 2); }
-      else if (k === 'cycleway') cycle.ribbon(pts, w, .048, white, 4, 2);
+      else if (k === 'cycleway') cycle.ribbon(pts, w, .048, white, 4, w);
       else foot.ribbon(pts, w, .045, footC, 4, 4);
       const path = makePath(pts); path.k = k; path.w = w; path.n = r.n || ''; path.bulvar = !!r.bulvar; roadPaths.push(path);
       if (car[k]) for (let i = 0; i < pts.length - 1; i++) {
@@ -1046,7 +1055,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   bark.map.repeat.y=2;
   function palm(x, z, h = 10, y0 = 0) {
     cyl(0x88775a, x, y0 + h / 2, z, .265, h,bark);
-    put('ico', 0x4e7045, x, y0 + h - .05, z, .85, .68, .85);
+    put('ico', 0x54603c, x, y0 + h - .1, z, .5, .55, .5);
     const fronds = lowPower ? 8 : 12;
     for (let j = 0; j < fronds; j++) {
       const a = j / fronds * Math.PI * 2 + rnd() * .25, len = 3.5 + rnd() * 1.4;
@@ -1106,6 +1115,12 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   function bench(x, z, rotation = 0, y = 0, seaside = false) {
     benches.push({x,z,rotation,y,seaside});
     const b = (xx, yy, zz, w, h, d, c) => box(c, x + Math.cos(rotation) * xx + Math.sin(rotation) * zz, y + yy, z - Math.sin(rotation) * xx + Math.cos(rotation) * zz, w, h, d, rotation);
+    if (seaside) { // beton gövde, ahşap oturak ve sırt (belediye fotoğraflarındaki tip)
+      b(0, .2, -.02, 2.15, .38, .56, 0xb9b5ab);
+      for (let i = 0; i < 4; i++) b(0, .415, -.2 + i * .135, 1.9, .045, .11, 0x8a6a4a);
+      b(0, .66, -.36, 2.15, .56, .13, 0xb9b5ab);
+      return;
+    }
     for (let i = 0; i < 4; i++) b(0, .412, -.25 + i * .17, 1.9, .06, .13, colors.wood);
     for (let i = 0; i < 2; i++) b(0, .75 + i * .17, -.36, 1.9, .1, .06, colors.wood);
     for (const k of [-.8, .8]) { b(k, .2, 0, .07, .4, .5, colors.iron); b(k, .67, -.36, .06, .94, .06, colors.iron); }
@@ -1148,22 +1163,6 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
       }
     }
   }
-  // Sahil boyunca palmiye, bank ve lamba dizisi
-  for (let i = 0; i < coast.length - 1; i++) {
-    const [ax, az] = coast[i], [bx, bz] = coast[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 6) continue;
-    const ux = (bx - ax) / L, uz = (bz - az) / L, lx = uz, lz = -ux; // kara yönü (kıyının solu)
-    for (let s = 4; s < L - 2; s += 15) {
-      const x = ax + ux * s, z = az + uz * s; if (Math.hypot(x, z) > 1300) continue;
-      for (const [off, kind] of [[3.2, 'bench'], [6.5, 'lamp'], [9, 'palm']]) {
-        const px = x + lx * off, pz = z + lz * off;
-        if (!pip(px, pz, land) || insideBuilding(px, pz, 1) || nearCarRoad(px, pz, 1.5) || nearRail(px, pz, 2.4)) continue;
-        if ((pierPoly && pip(px, pz, pierPoly)) || blockedSpot(px, pz)) continue;
-        if (kind === 'palm') palm(px, pz, 9 + rnd() * 3.5);
-        else if (kind === 'lamp') { if ((s / 15 | 0) % 2 === 0) lamp(px, pz); }
-        else if ((s / 15 | 0) % 2 === 1) bench(px, pz, Math.atan2(-lx, -lz),0,true);
-      }
-    }
-  }
   // OSM sokak lambaları + ana caddelerde lamba dizisi
   for (let i = 0; i < OSM.lamps.length; i += 2) if (!insideBuilding(OSM.lamps[i], OSM.lamps[i + 1], .15) && !nearCarRoad(OSM.lamps[i], OSM.lamps[i + 1], .2)) lamp(OSM.lamps[i], OSM.lamps[i + 1], 7.5);
   const tmp = { x: 0, z: 0, dx: 0, dz: 0 };
@@ -1192,7 +1191,6 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   // sokak hayvanlarının dolaşacağı yerler. Vapur iskelesi önü ve balıkçıların rıhtımı açık kalır.
   const seaWall=new Map(), animalHomes=[];
   {
-    const panel=[0xe08a4a,0x3f78b5,0x4f9a6a,0xf2efe6,0xe7a6b8,0x2f8f9a,0xf2c14e,0x8a6bb8];
     const okWall=(x,z)=>Math.hypot(x,z)<1300&&Math.hypot(x-22,z-32)>=40&&Math.hypot(x+88,z-136)>=17&&!(pierPoly&&pip(x,z,pierPoly))&&!blockedSpot(x,z)&&pip(x,z,land)&&!insideBuilding(x,z,.3);
     let k=0,binRun=18,homeRun=40;
     for(let i=0;i<coast.length-1;i++){
@@ -1202,9 +1200,11 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
         const w=Math.min(1.6,L-s),c=s+w/2;
         const x=ax+ux*c+lx*.45,z=az+uz*c+lz*.45;
         if(!okWall(x,z))continue;
-        box(0xcfc9bd,x,.4,z,w,.66,.42,ry);                                     // beton gövde
-        box(panel[k++%panel.length],x+lx*.215,.4,z+lz*.215,w-.06,.56,.012,ry); // boyalı pano (yürüyüş yolu tarafı)
-        box(0xebe6da,x,.765,z,w+.01,.07,.52,ry);                               // üst başlık
+        // çıplak beton: hafif ton farkı, dipte kir bandı, geniş oturma başlığı
+        const shadeOf=[0xb4b0a6,0xaca89f,0xbab6ac,0xa8a59c][Math.floor(hash((k++/3|0)*1.7+i)*4)];
+        box(shadeOf,x,.31,z,w-.015,.6,.46,ry);
+        box(0x8b877d,x+lx*.004,.1,z+lz*.004,w,.14,.462,ry);
+        box(0xc2beb4,x,.655,z,w-.008,.1,.66,ry);
         const key=Math.floor(x/10)+','+Math.floor(z/10);
         if(!seaWall.has(key))seaWall.set(key,[]);
         seaWall.get(key).push([x,z,ux,uz,w/2]);
@@ -1238,6 +1238,8 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
       }
     }
   }
+  const seafront=dressSeafront({coast,land,pip,Builder,colorOf,plainMat,put,box,cyl,palm,branches,trunkMat,lampHeadMat,lampSources,bench,roadPaths,samplePath,
+    insideBuilding,nearCarRoad,nearRail,blockedSpot,segDist,keepClear,trees:tr2,pierPoly,streetFixtures,coastDist,lowPower,areas:OSM.areas.filter(a=>a.k==='green').map(a=>P(a.p)).filter(p=>p.length>2)});
   function nearSeaWall(x,z){
     const gx=Math.floor(x/10),gz=Math.floor(z/10);
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
@@ -1319,12 +1321,14 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     pip(x,z,land)&&!blockedSpot(x,z)&&!insideBuilding(x,z,.35)&&!nearCarRoad(x,z,.3)&&!nearRail(x,z,3)&&
     !streetFixtures.some(([a,b,r])=>Math.hypot(a-x,b-z)<r+1.5)&&!keepClear.some(([a,b])=>Math.hypot(a-x,b-z)<4)});
   addMonuments(scene,box,cyl,textSign,flag.material);
+  const seasideTower=addSeasideTower({scene,cyl,textSign,streetFixtures});
   const neighborhood=addNeighborhood({scene,roadPaths,samplePath,insideBuilding,textSign,flag:flag.material,lowPower,buildings:prepared});
   parkedCars.push(...neighborhood.cars);
   const landmarks=addLandmarks({scene,textSign,flag:flag.material,lowPower});
   // Barmen, dönerciler, fırıncılar ve tezgâhları (npc.js).
   const vendors=addVendors({box,cyl,signs:shops.all(),streetFixtures,bar:cafeBar});
   // Sahilde rastgele seyyar midyeciler (her açılışta başka yerde) ve oyuncunun tezgâhına gelecek müşteriler.
+  const stand=addFoodStand({scene,streetFixtures});
   const mussels=addMusselCarts({put,coast,streetFixtures,ok:(x,z)=>pip(x,z,land)&&!insideBuilding(x,z,1.2)&&!nearCarRoad(x,z,2)&&!nearRail(x,z,2.4)&&!(pierPoly&&pip(x,z,pierPoly))&&!blockedSpot(x,z)});
   // Alaybey istasyonu arkasındaki basket sahası ve serbest atış rakibi (basket.js).
   const court=addCourt(scene);
@@ -1384,7 +1388,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     }
     geom.setAttribute('color', new T.BufferAttribute(cols, 3));
     geom.computeVertexNormals();
-    const msh = new T.Mesh(geom, new T.MeshStandardMaterial({ vertexColors: true, roughness: .96, metalness: 0 }));
+    const msh = new T.Mesh(geom, silhouette(new T.MeshStandardMaterial({ vertexColors: true, roughness: .96, metalness: 0 })));
     msh.receiveShadow = false; msh.castShadow = false;
     scene.add(msh);
   }
@@ -1393,6 +1397,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   parkedCars.push(...alsancak.cars);
   // Birinci Kordon: Alsancak İskelesi'nden Pasaport ve Konak iskelelerine sahil ve sahil yolu (OSM).
   kordon=buildKordon({scene,facadeMats,displayMats,flag:flag.material,box,cyl,put,palm,lamp,bench,textSign,Builder,colorOf,groundMat,grassMat,asphaltMat,stoneMat,roofMat,lampHeadMat,lowPower});
+  addHorseMonument(scene,kordon.atli);
   parkedCars.push(...kordon.cars);
   // Karataş: Konak'ın batısı, yarın dibinde Tarihi Asansör ve Dario Moreno Sokağı (OSM + SRTM).
   asansor=buildAsansor({scene,Builder,colorOf,put,box,cyl,palm,tree,textSign,lampHeadMat,lowPower,
@@ -1408,17 +1413,19 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   addMountainRidge(-4600, 4600, 4150, 1600, 72, 16, (x, z) => {
     const ridge = 140 + 95 * Math.sin(x * .0009 + .4) + 55 * Math.cos(x * .0021 - .7) + 28 * Math.sin(x * .0053 + z * .003);
     return Math.max(25, ridge);
-  }, 0x8ea09a, 0xa8b5b4);
+  }, 0x5f7480, 0x6d8292);
   // Kuzey (Karşıyaka arkası: Yamanlar Dağı sırtları)
   addMountainRidge(-4200, 4200, -3450, 1500, 64, 14, (x, z) => {
     const ridge = 175 + 115 * Math.sin(x * .0008 - .8) + 65 * Math.cos(x * .0024 + 1.1) + 30 * Math.sin(x * .0047 - z * .002);
     return Math.max(30, ridge);
   }, 0x7d9282, 0x99a99d);
   // Alsancak & Konak kıyı blokları
+  const farMats=new Map(),far=c=>{if(!farMats.has(c))farMats.set(c,silhouette(new T.MeshStandardMaterial({color:c,roughness:.9})));return farMats.get(c)};
   for (let i = 0; i < 85; i++) {
     const x = -2800 + i * 42 + (rnd() - .5) * 14, h = 14 + rnd() * 34;
     if (x < AX - 2134) continue; // Pasaport bloklarının batısı gerçek Konak ve Karataş
-    box(pick([0xd6d3ca, 0xc4c8c4, 0xb6bec0]), x, h / 2 - 1, 3220 + rnd() * 160, 26 + rnd() * 24, h, 26 + rnd() * 18);
+    const fc=pick([0xd6d3ca, 0xc4c8c4, 0xb6bec0]);
+    box(fc, x, h / 2 - 1, 3220 + rnd() * 160, 26 + rnd() * 24, h, 26 + rnd() * 18, 0, 0, far(fc));
   }
   // Bayraklı yüksek yapılar silüeti (ikiz kuleler + kıyı kuleleri)
   for (const [tx, tz, w, h, d, col] of [
@@ -1426,15 +1433,16 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     [1940, 2810, 48, 210, 44, 0x7d919d], [1480, 2860, 44, 155, 40, 0x8a979e],
     [2150, 2770, 52, 175, 42, 0x758692], [1280, 2940, 46, 130, 44, 0x9aa4a6]
   ]) {
-    box(col, tx, h / 2, tz, w, h, d);
-    box(0xd9e1e6, tx, h + 1.5, tz, w * .82, 3, d * .82);
+    box(col, tx, h / 2, tz, w, h, d, 0, 0, far(col));
+    box(0xd9e1e6, tx, h + 1.5, tz, w * .82, 3, d * .82, 0, 0, far(0xd9e1e6));
   }
   const farShore=addFarShore(scene,lowPower); // gece ışıkları ve yansımalar
   // Alsancak Limanı vinç silüetleri
+  const crane = far(0x9a6a58);
   for (let i = 0; i < 6; i++) {
     const cx = 420 + i * 115, cz = 2960 + (i % 2) * 35;
-    box(0xb5684b, cx, 26, cz, 8, 52, 8);
-    box(0xc87857, cx, 49, cz - 14, 6, 4, 42);
+    box(0xb5684b, cx, 26, cz, 8, 52, 8, 0, 0, crane);
+    box(0xc87857, cx, 49, cz - 14, 6, 4, 42, 0, 0, crane);
   }
 
   // Instancing ile toplu çizim
@@ -1442,7 +1450,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   for (const batch of batches.values()) {
     const mesh = new T.InstancedMesh(geo[batch.type], batch.material, batch.matrices.length);
     batch.matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix)); mesh.instanceMatrix.needsUpdate = true;
-    mesh.castShadow = true; mesh.receiveShadow = true; mesh.computeBoundingSphere(); scene.add(mesh); instanceCount += batch.matrices.length;
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.computeBoundingSphere(); if (batch.material.userData.siluet) { mesh.frustumCulled = mesh.castShadow = false; } scene.add(mesh); instanceCount += batch.matrices.length;
   }
 
   // ---------------------------------------------------------------- ışık, gökyüzü, deniz
@@ -1587,7 +1595,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
         ripple+=(texture2D(ripples,q.yx*vec2(.031,.019)+time*vec2(.011,.005)).rg-.5)*.9*exp(-fw*.35);
         ripple+=(texture2D(ripples,mat2(.8,.6,-.6,.8)*q*.071-time*vec2(.013,.019)).rg-.5)*.75*exp(-fw*.9);
         ripple+=(texture2D(ripples,mat2(.6,-.8,.8,.6)*q*.19+time*vec2(.03,-.02)).rg-.5)*.5*exp(-fw*2.4);
-        n=normalize(n+vec3(ripple.x,0.,ripple.y)*vec3(.24,0.,.30)*(.7+1.1*rough));
+        n=normalize(n+vec3(ripple.x,0.,ripple.y)*vec3(.20,0.,.25)*(.7+1.1*rough));
         // Rüzgârlı havada dalga tepelerinde kırılan beyaz köpük (rüzgâr yönünde uzamış lekeler).
         float crest = wave(p*1.6+vec2(time*1.3,time*.4))*.75 + wave(p*.7-vec2(0.,time*.8))*.5;
         float speck = texture2D(ripples,p*vec2(.018,.07)+time*vec2(.01,-.03)).r*.6 + texture2D(ripples,p*.11-time*vec2(.02,.05)).g*.4;
@@ -1597,6 +1605,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
         float fres = .025 + .80 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
         float warm=clamp((sunCol.r-sunCol.b)*1.3,0.,1.)*(1.-overcast)*(1.-moon);
         vec3 r = reflect(-v, n); r.y=abs(r.y); vec3 skyc = mix(horizon, zenith, pow(clamp(r.y, 0.0, 1.0), .42));
+        skyc=mix(skyc,vec3(dot(skyc,vec3(.3,.5,.2)))*vec3(.84,1.,1.05),.42);
         float face=dot(normalize(r.xz+1e-4),normalize(sunDir.xz+1e-4))*.5+.5;
         skyc=mix(skyc,mix(vec3(.56,.36,.52),vec3(1.05,.46,.2),face*face),warm*exp(-r.y*4.5)*.7);
         vec3 base = mix(deep, shallow, .25 + .25 * sin(p.x * .004) * sin(p.y * .005));
@@ -1610,7 +1619,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
           float glint=pow(spec,650.)*3.2+pow(spec,100.)*.28;
           float path=pow(alignment,125.)*(.035+.36*smoothstep(.06,.28,r.y))*smoothstep(1.,9.,dist);
           c+=sunCol*(glint+path)*(1.-.96*overcast);
-        }else c += sunCol * (pow(spec,90.)*.5+pow(spec,700.)*7.)*(1.-.93*overcast);
+        }else c += sunCol * (pow(spec,90.)*.5+pow(spec,700.)*5.)*(1.-.93*overcast);
         vec3 foamCol = vec3(.9,.94,.95) * clamp(dot(horizon,vec3(.45)) + dot(sunCol,vec3(.12)), .12, 1.1);
         c = mix(c, foamCol, cap * .9);
         float f = 1.0 - exp(-fogDensity * fogDensity * dist * dist); c = mix(c, fogCol, f);
@@ -1673,6 +1682,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
 
   // Arabalar (instanced)
   const updateTraffic=createTraffic(scene,roadPaths,parkedCars,lowPower,rnd,samplePath,signal);
+  const karHavuz=[],karRakip=[]; // kışın sahilde kar topu oynayanlar (mevsim.js)
   let kids = null; // 1705 Sokak'taki top oynayan çocuklar (aşağıda kalabalıkla kurulur)
   // Yayalar (instanced)
   const walkRoads = roadPaths.filter(p => (p.k === 'pedestrian' || p.k === 'footway' || p.k === 'living_street' || p.k === 'path') && p.len > 25 && Math.hypot(p.pts[0][0], p.pts[0][1]) < 900);
@@ -1780,7 +1790,8 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     }
     // 1705 Sokak'ta top oynayan çocuklar (cocuklar.js)
     kids=createKids({scene,roadPaths,samplePath,heightAt:(x,z)=>{try{return heightAt(x,z)}catch{return .06}},lowPower});
-    people.push(...interiors.people,...bookstore.people,...food.staff,...vendors.staff,...mussels.staff,...mussels.pool,...pubs.staff,court.rival,...kids.people);
+    for(let i=0;i<16;i++)(i<4?karRakip:karHavuz).push({x:0,y:-200,z:0,yaw:0,stationary:true,waiting:true,hidden:true,phase:i,height:.95+(i*7%5)*.025,build:.94+(i%4)*.05,model:[1,0,2,3,4,5][i%6]});
+    people.push(...karHavuz,...karRakip,...interiors.people,...bookstore.people,...food.staff,...vendors.staff,...stand.staff,...mussels.staff,...mussels.pool,...pubs.staff,court.rival,...kids.people);
     animated.walkers = createCrowd(scene, people, pick, lowPower);
     animated.waterfront = createWaterfront(scene, animated.walkers.assets, benches, lowPower, cafeGuests,[...food.diners,...camiGuests,...school.diners,...alaybey.diners,...alsancak.diners,...asansor.diners],alsancak.bars.seats);
     animated.coastalNight = createCoastalNightLife({ scene, assets: animated.walkers.assets, paths: roadPaths, samplePath, coastDist, lowPower });
@@ -1792,7 +1803,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   // ---------------------------------------------------------------- ışık ayarları
   const lightPresets = [
     { name: 'Altın saat', minutes: 18 * 60 + 15, zenith: 0x4a6fb4, horizon: 0xf6bd94, fog: 0xe3b7a0, sun: 0xffa562, intensity: 4.6, ambient: 1.75, pos: [-190, 74, 128], deep: 0x23506a, shallow: 0x4f8790, night: false },
-    { name: 'Gündüz', minutes: 13 * 60, zenith: 0x2f6fc4, horizon: 0xbfd9ea, fog: 0xc3d6e2, sun: 0xfff6e2, intensity: 3.6, ambient: 1.35, pos: [135, 190, 88], deep: 0x2b6f86, shallow: 0x5aa3a8, night: false },
+    { name: 'Gündüz', minutes: 13 * 60, zenith: 0x2368c2, horizon: 0xb2d5ee, fog: 0xbcd3e3, sun: 0xfff6e2, intensity: 3.6, ambient: 1.35, pos: [135, 190, 88], deep: 0x1c4a66, shallow: 0x35708a, night: false },
     { name: 'Mavi saat', minutes: 20 * 60, zenith: 0x14243d, horizon: 0x4b6077, fog: 0x3b4d60, sun: 0x9fb2d8, intensity: .8, ambient: .78, pos: [-70, 80, 50], deep: 0x14313f, shallow: 0x29505c, night: true },
     { name: 'Gece', minutes: 22 * 60 + 30, zenith: 0x040921, horizon: 0x233656, fog: 0x192b47, sun: 0xb7d9ff, intensity: .66, ambient: .5, pos: [105,48,185], deep: 0x05132a, shallow: 0x0c2940, night: true, moon: true }
   ];
@@ -1822,10 +1833,10 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
   // ---------------------------------------------------------------- mevsim ve hava
   // Işık ayarının üstüne bulut, sis, yağış, yaprak ve çim rengi uygular.
   const seasons = {
-    kis: { name: 'Kış', leaf: 0xbcb495, grass: 0xc9cdb6, sun: .82, lift: -.25 },
+    kis: { name: 'Kış', leaf: 0xbcb495, dal: 0xe6e2da, grass: 0xd3d6cb, sun: .82, lift: -.25 },
     bahar: { name: 'Bahar', leaf: 0xffffff, grass: 0xffffff, sun: 1, lift: 0 },
     yaz: { name: 'Yaz', leaf: 0xf6eec4, grass: 0xf2e2a8, sun: 1.1, lift: .15 },
-    sonbahar: { name: 'Sonbahar', leaf: 0xffa452, grass: 0xe6d29a, sun: .9, lift: -.12 }
+    sonbahar: { name: 'Sonbahar', leaf: 0xffa452, dal: 0xffffff, grass: 0xe6d29a, sun: .9, lift: -.12 }
   };
   const weathers = {
     acik: { name: 'Açık', cloud: 0, fog: 1, sun: 1, amb: 1, rough: .4 },
@@ -1834,6 +1845,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     yagmur: { name: 'Yağmurlu', cloud: .86, fog: 2.7, sun: .2, amb: .92, fall: 'rain', rough: .75 },
     kar: { name: 'Karlı', cloud: .78, fog: 3, sun: .3, amb: 1.12, fall: 'snow', rough: .5 }
   };
+  let kisSahne=null;
   let lightIndex = 0, seasonKey = 'bahar', weatherKey = 'acik';
   let liveClock = false, dayCount = 1, clockMin = 17 * 60 + 30; // 1 oyun günü = 16 gerçek dakika (1.5 dk/sn)
   const CLOCK_SPEED = 1.5; // oyun dakikası / gerçek saniye
@@ -1898,6 +1910,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     lastNightState = isNight;
     for (const mm of nightMats) { mm.emissive.set(isNight ? 0xffffff : 0x000000); mm.emissiveIntensity = isNight ? (mm === shopMat ? .38 : .8) : 0; }
     streetLights.enable(isNight);
+    seasideTower.setNight(isNight);
     lampHeadMat.emissive.set(isNight ? 0xffe2aa : 0x000000); lampHeadMat.emissiveIntensity = isNight ? 2.2 : 0;
     ferryWindowMat.emissive.set(isNight ? 0xffd28a : 0x000000); ferryWindowMat.emissiveIntensity = isNight ? .95 : 0;
     updateTraffic.setNight?.(isNight);
@@ -1920,15 +1933,15 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     sunOffset.fromArray(p.pos); sunOffset.y *= 1 + s.lift; skyUniforms.sunDir.value.copy(sunOffset).normalize();
     hemi.intensity = p.ambient * w.amb;
     waterUniforms.deep.value.copy(cloudy(p.deep, w.cloud * .45)); waterUniforms.shallow.value.copy(cloudy(p.shallow, w.cloud * .5));
-    waterUniforms.fogCol.value.copy(fogCol); waterUniforms.fogDensity.value = fogD; waterUniforms.rough.value = w.rough ?? .4;
-    for (const m of leafMaterials) m.color.setHex(w.fall === 'snow' ? tmpC.setHex(s.leaf).lerp(new T.Color(0xffffff), .25).getHex() : s.leaf);
+    waterUniforms.fogCol.value.copy(fogCol); waterUniforms.fogDensity.value = fogD; siluetSis.value = Math.min(.995, .5 + Math.max(0, w.fog - 1) * .3); waterUniforms.rough.value = w.rough ?? .4;
+    for (const m of leafMaterials) { m.color.setHex(m === landmarks.leaf ? s.leaf : s.dal ?? s.leaf); if (w.fall === 'snow') m.color.lerp(tmpC.setHex(0xffffff), .25); }
     grassMat.color.setHex(s.grass);
     // Kar: çim ve kaldırımlar beyazlaşır. Yağmur: zemin ıslak parlar.
-    const snow = w.fall === 'snow', glow = p.night ? .12 : .55;
-    grassMat.emissive.setHex(snow ? 0xdfe5ea : 0); grassMat.emissiveIntensity = snow ? glow : 0;
+    const snow = w.fall === 'snow', ortu = snow ? 1 : seasonKey === 'kis' ? (w.fall === 'rain' ? .1 : .5) : 0, glow = (p.night ? .12 : .55) * ortu; // kışın hafif kar örtüsü kalır
+    grassMat.emissive.setHex(ortu ? 0xdfe5ea : 0); grassMat.emissiveIntensity = glow;
     dryMats.forEach((m, i) => {
       m.roughness = w.fall === 'rain' ? baseRough[i] * .42 : baseRough[i];
-      if (m.emissive) { m.emissive.setHex(snow ? 0xe8edf2 : 0); m.emissiveIntensity = snow ? glow * .45 : 0; }
+      if (m.emissive) { m.emissive.setHex(ortu ? 0xe8edf2 : 0); m.emissiveIntensity = glow * .45; }
     });
     rain.visible = w.fall === 'rain'; snowfall.visible = snow;
     farShore.set(p.night ? 1 - w.cloud * .6 : 0);
@@ -1993,12 +2006,14 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     setSeasonLooks(seasonKey);
     animated.walkers?.setSeason(seasonKey);
     applyAtmosphere();
+    kisSahne?.setSeason(seasonKey,weatherKey);
     return { season: seasonKey, weather: weatherKey, seasonName: seasons[seasonKey].name, weatherName: weathers[weatherKey].name, rough: weathers[weatherKey].rough ?? .4 };
   }
   setLighting(0);
 
   // ---------------------------------------------------------------- yürünebilirlik
   function canWalk(x, z) {
+    if(kisSahne?.blocked(x,z))return false;
     const kw=asansor.canWalk(x,z); if(kw!==null)return kw;
     const kn=konak.canWalk(x,z); if(kn!==null)return kn;
     const bw=bostanli.canWalk(x,z); if(bw!==null)return bw;
@@ -2068,6 +2083,7 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     neighborhood.update(camera);
     landmarks.update(camera, dt);
     updateFall(dt, camera, tm);
+    kisSahne?.update(dt,tm,camera,reducedMotion);
     farShore.update(tm, camera);
     animated.boats.forEach((b, i) => { b.group.position.y = Math.sin(tm * .7 + b.phase) * .08; b.group.rotation.z = Math.sin(tm * .5 + b.phase) * .004; if (i > 0 && !reducedMotion) b.group.position.x = b.baseX + Math.sin(tm * .02 + b.phase) * 160; });
     const tram = animated.tram;
@@ -2116,19 +2132,22 @@ export function createWorld({ lowPower = false, maxAnisotropy = 4, keepClear = [
     animated.flags.forEach(f => { const pos = f.geometry.attributes.position; for (let i = 0; i < pos.count; i++) { const x = pos.getX(i); pos.setZ(i, Math.sin(tm * 3 + x * 2) * (x + 2.8) / 5.6 * .32); } pos.needsUpdate = true; f.geometry.computeVertexNormals(); });
   }
 
+  // Ağaçların mevsimi, dökülen yapraklar ve kış sahili (mevsim.js)
+  kisSahne=createSeasonScene({scene,coast,canWalk,heightAt,havuz:karHavuz,rakipler:karRakip,lowPower});
+
   // Sokak kedileri ve köpekleri (hayvanlar.js)
   const animals=createAnimals({scene,canWalk,heightAt,homes:interleave(animalHomes),lowPower});
   function interleave(h){const a=h.filter(q=>q[2]==='sahil').sort((p,q)=>Math.hypot(p[0]+40,p[1]-90)-Math.hypot(q[0]+40,q[1]-90)),b=h.filter(q=>q[2]==='carsi'),o=[];for(let i=0;i<Math.max(a.length,b.length);i++){if(a[i])o.push(a[i]);if(b[i])o.push(b[i]);}return o;}
   return {
-    signal,
-    interactions: { spots: [...interiors.spots, ...vendors.spots, ...mussels.spots, ...pubs.spots], seats: [...cafeSeats, ...alsancak.bars.playerSeats, ...(animated.waterfront?.freeSeats || [])] },
+    signal, kis: kisSahne,
+    interactions: { spots: [...interiors.spots, ...vendors.spots, ...stand.spots, ...mussels.spots, ...pubs.spots], seats: [...cafeSeats, ...alsancak.bars.playerSeats, ...(animated.waterfront?.freeSeats || [])] },
     boats:bostanli.boats, shore, isWater, court, ferry, moored, mussel: mussels, karatas: asansor, animals,
     // carpisma.js: oyuncunun yeri (yayalar onu görünce durur), insanlar ve araçlar
     setPlayer: (x, z) => { playerAt ??= { x: 0, z: 0 }; playerAt.x = x; playerAt.z = z; }, crowd: () => animated.walkers?.people || [], traffic: updateTraffic, get kids() { return kids; },
     scene, update, setLighting, setWeather, seasons, weathers, setSatelliteOverlay, lightPresets, canWalk, heightAt, focus, osm: {...OSM,land:land.flat()}, paths: roadPaths, samplePath,
     setClock, getTimeInfo: () => ({ day: dayCount, minutes: clockMin, hour: Math.floor(clockMin / 60) % 24, minute: Math.floor(clockMin) % 60, text: formatClock(clockMin), liveClock, period: liveClock ? clockPeriod() : (lightPresets[lightIndex].night ? 'gece' : lightIndex === 0 ? 'aksamustu' : 'gunduz') }),
     colliders: blockers,
-    stats: { streetTrees, medianPoles, hiza: OSM.hizaBilgi, instances: instanceCount, batches: batches.size, buildings: prepared.length, roads: OSM.roads.length, signs: shops.all().length, windows: windowsLit,
+    stats: { seafront, streetTrees, medianPoles, hiza: OSM.hizaBilgi, instances: instanceCount, batches: batches.size, buildings: prepared.length, roads: OSM.roads.length, signs: shops.all().length, windows: windowsLit,
       walkers:animated.walkers?.people.length, foodWalkers:animated.walkers?.people.filter(w=>w.p?.food).length, diners:food.diners.length+camiGuests.length+school.diners.length+alaybey.diners.length+alsancak.diners.length,
       get decor(){return decor.stats},animals:animals.list.length,animalSpots:animals.list.map(a=>[a.kind,+a.x.toFixed(1),+a.z.toFixed(1)]),seaWall:[...seaWall.values()].reduce((n,l)=>n+l.length,0),shopFronts:shops.matched.size, bazaarSigns:shops.labels.length, streetFixtures:streetFixtures.length },
     materials: materialCache,

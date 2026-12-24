@@ -192,21 +192,14 @@ export function buildKordon({ scene, facadeMats, displayMats, flag, box, cyl, pu
   }
 
   // ---------------------------------------------------------------- anıtlar
+  let atli = null; // models/atli-anit.glb'nin yeri (sokak-standi.js)
   for (const m of KORDON.monuments) {
     const [u, v] = m.p, x = AX + u, z = AZ + v;
     if (m.kind === 'ataturk') {
       // Cumhuriyet Meydanı Atatürk Anıtı (1932): basamaklı kaide, yüksek gövde, atlı heykel denize bakar.
       box(0xcfc7b6, x, .3, z, 11, .6, 11); box(0xc4bba8, x, .75, z, 8, .3, 8);
-      box(0xbdb39d, x, 4.1, z, 3.4, 6.4, 5.4); box(0xd2c9b6, x, 7.45, z, 3.9, .35, 5.9);
-      const bronze = 0x3f3a2c, k = 1.6, Y = y => 7.62 + (y - 7.62) * k;
-      const bz = (y, a, b, w, h, d, rx = 0) => box(bronze, x + a * k, Y(y), z + b * k, w * k, h * k, d * k, 0, rx);
-      bz(8.9, 0, 0, 1.05, 1.15, 2.7);                    // at gövdesi
-      bz(9.8, 0, -1.45, .55, 1.3, .6, -.55);             // boyun
-      bz(10.3, 0, -1.95, .42, .45, .9, .25);             // baş
-      for (const [a, b] of [[-.35, -1], [.35, -1], [-.35, 1], [.35, 1]]) bz(8.15, a, b, .2, 1.1, .2, b < 0 ? -.25 : .1);
-      bz(9.95, 0, .15, .62, 1.15, .45);                  // binici
-      put('sphere', bronze, x, Y(10.75), z + .1 * k, .2 * k, .24 * k, .2 * k);
-      bz(9.2, 0, 1.6, .22, .9, .22, .7);                 // kuyruk      solid(u, v, 5.8);
+      atli = { x, y: .9, z, h: 12 };
+      solid(u, v, 5.4);
     } else {
       box(0xd9d1c0, x, .5, z, 3, 1, 3);
       box(0xe2dbcc, x, 7, z, 1.3, 12, 1.3);
@@ -360,5 +353,5 @@ export function buildKordon({ scene, facadeMats, displayMats, flag, box, cyl, pu
   }
 
   for (const [m, b] of surfaces) b.mesh(m, { cast: false });
-  return { cars, canWalk, isLand, height, shore, walkPaths, start: START_U, end: END_U };
+  return { atli, cars, canWalk, isLand, height, shore, walkPaths, start: START_U, end: END_U };
 }
