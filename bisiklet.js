@@ -7,6 +7,7 @@ import { motorModel, MOTOR_RENK } from './motor.js';
 // Kiralık bisiklet ve elektrikli scooter. Durakların yanındaki istasyonlarda durur;
 // yanına gelince C (ya da ekrandaki düğme) ile 10 ₺ ödenir ve binilir, tekrar C ile inilir.
 // İnilen yerde araç kalır (istasyonsuz bırakma); yeniden binmek yine 10 ₺.
+import { BOSTANLI } from './data/bostanli_osm.js';
 export const FEE = 10;
 const KINDS = {
   bisiklet: { name: 'Bisiklet', speed: 13, verb: 'Bisiklete bin' },
@@ -94,6 +95,9 @@ function scooterModel(color) {
   return { group: g, wheels, radius: .12, steer, crank: null, grips, feet };
 }
 
+// Öteki oyuncuların altındaki araç (coklu.js)
+export const aracModeli = (kind, n) => kind === 'motor' ? motorModel(MOTOR_RENK[n % MOTOR_RENK.length]) : kind === 'bisiklet' ? bikeModel([0x2e7d5b, 0xd8d4c8, 0x2c5d8a][n % 3]) : scooterModel([0x1d1f22, 0x3f8f6a, 0xe6e2d6][n % 3]);
+
 function stationSign() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128;
   const x = c.getContext('2d');
@@ -127,13 +131,27 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
     return v;
   }
   // İstasyon: durağın 4-16 m çevresinde dört aracın da sığdığı yürünebilir bir şerit aranır.
-  const stations = [];
+  const stations = [], uzakta = []; // uzakta: sokak istasyonlarının parçaları, yalnız yakınken çizilir
   let motorNo = 0;
   // En yakın taşıt yolu: uzaklık, genişlik ve yola doğru birim yön.
-  const roads = world.traffic?.roads || [];
+  const batiYol = world.traffic?.batiYol || [], roads = [...(world.traffic?.roads || []), ...batiYol];
+  // Bostanlı sokakları: ana yollardan başlayarak birbirinden en az 260 m uzak istasyonlar.
+  const yerler = STATION_STOPS.map(id => stops.find(s => s.id === id)).filter(Boolean).map(s => ({ id: s.id, x: s.position[0], z: s.position[2] }));
+  const sinif = p => ['primary', 'secondary', 'tertiary'].indexOf(p.k) + 1 || 4;
+  const ek = [];
+  for (const p of [...batiYol].sort((a, b) => sinif(a) - sinif(b))) for (const [x, z] of p.pts) {
+    if (x > -1000 || [...yerler, ...ek].some(q => Math.hypot(q.x - x, q.z - z) < 260)) continue;
+    ek.push({ id: 'bostanli-' + ek.length, x, z, ek: true });
+  }
+  // Tramvay ve İZBAN hattına araç konmaz.
+  const rays = (x, z) => BOSTANLI.rails.some(h => (h.p || h).some(([bx, bz], i, p) => {
+    const [ax, az] = p[i - 1] || [bx, bz], L = (bx - ax) ** 2 + (bz - az) ** 2 || 1, t = T.MathUtils.clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L, 0, 1);
+    return Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z) < 3;
+  }));
+  let yakinYol = [];
   function roadNear(x, z) {
     let b = null;
-    for (const p of roads) for (let i = 1; i < p.pts.length; i++) {
+    for (const p of yakinYol) for (let i = 1; i < p.pts.length; i++) {
       const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i];
       if (Math.min(ax, bx) - x > 45 || x - Math.max(ax, bx) > 45 || Math.min(az, bz) - z > 45 || z - Math.max(az, bz) > 45) continue;
       const L = (bx - ax) ** 2 + (bz - az) ** 2 || 1, t = T.MathUtils.clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L, 0, 1);
@@ -143,22 +161,24 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
     return b;
   }
   let n = 0;
-  for (const id of STATION_STOPS) {
-    const st = stops.find(s => s.id === id); if (!st) continue;
-    const [sx, , sz] = st.position;
+  for (const { id, x: sx, z: sz, ek: sokakta } of [...yerler, ...ek]) {
+    yakinYol = roads.filter(p => p.pts.some(([a, b], i) => { const [c, d] = p.pts[i - 1] || [a, b]; return Math.min(a, c) < sx + 110 && Math.max(a, c) > sx - 110 && Math.min(b, d) < sz + 110 && Math.max(b, d) > sz - 110; }));
     let found = null;
-    for (let r = 4; r <= 16 && !found; r += 2) for (let k = 0; k < 16 && !found; k++) {
+    for (let r = 4; r <= (sokakta ? 34 : 16) && !found; r += 2) for (let k = 0; k < 16 && !found; k++) {
       const a = k / 16 * Math.PI * 2 + r, x = sx + Math.cos(a) * r, z = sz + Math.sin(a) * r;
       const dx = Math.cos(a + Math.PI / 2), dz = Math.sin(a + Math.PI / 2); // şerit yönü
       let ok = true;
       for (let j = -1; j <= 5 && ok; j++) for (const s of [-1.2, 1.2]) if (!world.canWalk(x + dx * j * 1.1 + Math.cos(a) * s, z + dz * j * 1.1 + Math.sin(a) * s)) { ok = false; break; }
+      // Sokak istasyonunda araçlar asfaltta değil kaldırımda ya da boş alanda durur.
+      if (ok && sokakta) for (let j = 0; j <= 4 && ok; j++) { const y = roadNear(x + dx * j * 1.1, z + dz * j * 1.1); if (y && y.d < y.w / 2 + .5 || rays(x + dx * j * 1.1, z + dz * j * 1.1)) ok = false; }
       if (ok) found = { x, z, dx, dz, a };
     }
     if (!found) continue;
     // Araçlar şeride dik, yan yana; burunları duraktan dışarı bakar.
     const { x, z, dx, dz, a } = found, yaw = Math.atan2(-Math.cos(a), -Math.sin(a));
     const sign = stationSign(); sign.position.set(x, world.heightAt(x, z), z); sign.rotation.y = yaw; scene.add(sign);
-    ['bisiklet', 'bisiklet', 'scooter', 'scooter'].forEach((kind, j) => {
+    const ilk = vehicles.length;
+    (sokakta ? ['bisiklet', 'scooter'] : ['bisiklet', 'bisiklet', 'scooter', 'scooter']).forEach((kind, j) => {
       const px = x + dx * (j + 1) * 1.1, pz = z + dz * (j + 1) * 1.1;
       spawn(kind, px, pz, yaw, n++);
     });
@@ -173,9 +193,11 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
       if (vehicles.some(v => Math.hypot(v.x - px, v.z - pz) < 2.6)) continue;
       let ok = true;
       for (const u of [-.6, .4, 1.4, 2]) for (const f of [-1.2, 0, 1.2]) if (!world.canWalk(px + ux * u + Math.sin(ry) * f, pz + uz * u + Math.cos(ry) * f)) ok = false;
+      if (ok && x < -700 && [0, 1.35].some(u => rays(px + ux * u, pz + uz * u))) ok = false;
       if (ok) best = { score, px, pz, ry, ux, uz };
     }
     if (best) for (let j = 0; j < 2; j++) spawn('motor', best.px + best.ux * j * 1.35, best.pz + best.uz * j * 1.35, best.ry, motorNo++);
+    if (sokakta) { sign.visible = false; uzakta.push(sign); for (const v of vehicles.slice(ilk)) { v.group.visible = false; uzakta.push(v.group); } }
   }
 
   let ride = null, near = null, last = null;
@@ -281,6 +303,7 @@ export function createRentals({ scene, world, stops, getPlayer, isActive, toast,
 
   function update(dt, yaw) {
     const p = getPlayer();
+    for (const g of uzakta) g.visible = (g.position.x - p.x) ** 2 + (g.position.z - p.z) ** 2 < 25600;
     if (ride) {
       const v = ride;
       // Taksi, vapur ya da durağa ışınlanma: araç son konumunda kalır.

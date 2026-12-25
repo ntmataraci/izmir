@@ -21,3 +21,16 @@
 
 .sailing .fish-alarm{top:145px}
 .sailing .fish-prompt{bottom:90px}
+#boat-helm.canoe{
+  top:max(16px,env(safe-area-inset-top));
+  left:max(16px,env(safe-area-inset-left));
+  transform:none;text-align:left;white-space:normal;
+  max-width:min(310px,calc(100vw - 88px));box-sizing:border-box;
+}
+#boat-helm.canoe span{display:block;white-space:pre-line;line-height:1.55}
+#boat-helm.canoe div{display:flex;flex-wrap:wrap;gap:6px}
+#boat-helm.canoe button+button{margin:0}
+@media(max-width:650px){
+  #boat-helm.canoe span{font-size:11px}
+  #boat-helm.canoe button{padding:7px;font-size:11px}
+}

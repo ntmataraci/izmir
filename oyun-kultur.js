@@ -30,20 +30,29 @@ export function createCultureActivities({ scene, world, getPlayer, isActive, toa
   const pigeons = [];
   const clockPos = KONAK.clock ? [AX + KONAK.clock[0], AZ + KONAK.clock[1]] : null;
   if (clockPos) {
-    const bodyGeo = new T.SphereGeometry(.09, 8, 6);
-    const wingGeo = new T.BoxGeometry(.22, .015, .08);
-    const mats = [0x9aa2a8, 0x767f86, 0xd8dce0].map(c => new T.MeshStandardMaterial({ color: c, roughness: .8 }));
+    const bodyGeo = new T.SphereGeometry(.088, 10, 8);
+    const headGeo = new T.SphereGeometry(.046, 8, 6);
+    const beakGeo = new T.ConeGeometry(.016, .045, 6);
+    const tailGeo = new T.BoxGeometry(.075, .014, .11);
+    const wingGeo = new T.BoxGeometry(.21, .015, .085);
+    const mats = [0x8e979e, 0x6f7880, 0xcfd5da, 0x5c646c].map(c => new T.MeshStandardMaterial({ color: c, roughness: .78 }));
+    const neckMat = new T.MeshStandardMaterial({ color: 0x3f6b5e, roughness: .45, metalness: .25 });
+    const beakMat = new T.MeshStandardMaterial({ color: 0xd98a3c, roughness: .6 });
     const y0 = world.heightAt(clockPos[0], clockPos[1]);
-    for (let i = 0; i < 18; i++) {
-      const g = new T.Group();
-      const b = new T.Mesh(bodyGeo, mats[i % 3]); b.scale.set(1, .8, 1.5); g.add(b);
-      const lw = new T.Mesh(wingGeo, mats[i % 3]); lw.position.set(-.1, .03, 0); g.add(lw);
-      const rw = new T.Mesh(wingGeo, mats[i % 3]); rw.position.set(.1, .03, 0); g.add(rw);
-      const a = (i / 18) * Math.PI * 2, r = 8 + (i % 4) * 2.5;
+    for (let i = 0; i < 30; i++) {
+      const g = new T.Group(), m = mats[i % mats.length];
+      const b = new T.Mesh(bodyGeo, m); b.scale.set(1, .82, 1.48); g.add(b);
+      const hd = new T.Mesh(headGeo, i % 2 ? neckMat : m); hd.position.set(0, .065, .095); g.add(hd);
+      const bk = new T.Mesh(beakGeo, beakMat); bk.rotation.x = Math.PI / 2; bk.position.set(0, .06, .145); g.add(bk);
+      const tlM = new T.Mesh(tailGeo, mats[1]); tlM.position.set(0, .01, -.13); tlM.rotation.x = -.15; g.add(tlM);
+      const lw = new T.Mesh(wingGeo, m); lw.position.set(-.095, .03, 0); g.add(lw);
+      const rw = new T.Mesh(wingGeo, m); rw.position.set(.095, .03, 0); g.add(rw);
+      const a = (i / 30) * Math.PI * 2 + (i % 3) * .2, r = 7.2 + (i % 5) * 2.2;
       const x = clockPos[0] + Math.cos(a) * r, z = clockPos[1] + Math.sin(a) * r;
-      g.position.set(x, y0 + .08, z); g.rotation.y = a + Math.PI / 2;
+      const hy = world.heightAt(x, z) + .085 || (y0 + .085);
+      g.position.set(x, hy, z); g.rotation.y = a + Math.PI / 2;
       scene.add(g);
-      pigeons.push({ g, lw, rw, x, z, y: y0 + .08, homeX: x, homeZ: z, homeY: y0 + .08, phase: i * 1.1, mode: 'ground', t: 0 });
+      pigeons.push({ g, lw, rw, hd, x, z, y: hy, homeX: x, homeZ: z, homeY: hy, phase: i * 1.17, mode: 'ground', t: 0 });
     }
   }
   let pigeonFlyT = 0;
@@ -240,12 +249,17 @@ export function createCultureActivities({ scene, world, getPlayer, isActive, toa
           q.g.position.set(q.x, q.y, q.z);
         }
         if (pigeonFlyT <= 0) {
-          for (const q of pigeons) { q.x = q.homeX; q.z = q.homeZ; q.y = q.homeY; q.lw.rotation.z = q.rw.rotation.z = 0; q.g.position.set(q.x, q.y, q.z); }
+          for (const q of pigeons) { q.x = q.homeX; q.z = q.homeZ; q.y = q.homeY; q.lw.rotation.z = q.rw.rotation.z = 0; q.g.rotation.x = 0; q.g.position.set(q.x, q.y, q.z); }
         }
       } else {
         for (const q of pigeons) {
-          const hop = Math.max(0, Math.sin(now * 3 + q.phase) - .7) * .12;
-          q.g.position.y = q.homeY + hop;
+          const walkA = now * .45 + q.phase;
+          const wx = q.homeX + Math.cos(walkA) * .65, wz = q.homeZ + Math.sin(walkA) * .65;
+          const hop = Math.max(0, Math.sin(now * 3.4 + q.phase) - .72) * .1;
+          const peck = Math.max(0, Math.sin(now * 5.2 + q.phase * 1.7) - .55) * .55;
+          q.g.position.set(wx, q.homeY + hop, wz);
+          q.g.rotation.y = -walkA;
+          q.g.rotation.x = peck;
         }
       }
     }
@@ -253,8 +267,8 @@ export function createCultureActivities({ scene, world, getPlayer, isActive, toa
     if (!isActive() || dlg.open) { prompt.hidden = true; activeSpot = null; return; }
     const p = getPlayer();
     let found = null;
-    if (clockPos && Math.hypot(p.x - clockPos[0], p.z - clockPos[1]) < 16) {
-      found = { kind: 'pigeon', text: 'E: Güvercinlere yem at (10 ₺)' };
+    if (clockPos && Math.hypot(p.x - clockPos[0], p.z - clockPos[1]) < 18) {
+      found = { kind: 'pigeon', text: 'E: Saat Kulesi güvercinlerine yem (darı) at (10 ₺)' };
     } else if (PISTI_SPOTS.some(s => Math.hypot(p.x - s.x, p.z - s.z) < 7.5)) {
       found = { kind: 'pisti', text: 'P: Masada Hızlı Pişti oyna' };
     } else if (inKordonGrass(p.x, p.z)) {

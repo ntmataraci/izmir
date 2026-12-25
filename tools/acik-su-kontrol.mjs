@@ -1,9 +1,9 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import {FISH,PRICE,offshoreCatch,saleValue} from '../balik.js';
 import {boatyard} from '../kayik.js';
 import * as T from '../vendor/three.module.min.js';
 
-for(const [chance,kind,min,max] of [[0,'cipura',40,65],[.649,'cipura',40,65],[.65,'levrek',61,90]]){
+for(const [chance,kind,min,max] of [[0,'sinarit',42,72],[.15,'cipura',40,65],[.649,'cipura',40,65],[.65,'levrek',61,90]]){
   let last=0;
   for(const n of [0,.5,.999]){
     const values=[chance,n];
@@ -28,3 +28,4 @@ for(const boat of yard.finish()){
   assert(boat.model.geometry.attributes.position.array.every(Number.isFinite));
 }
 console.log('Üç kayık modeli, açık su avı, ağırlık primi ve kıyı fiyatları doğrulandı.');
+

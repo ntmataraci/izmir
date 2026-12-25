@@ -177,6 +177,7 @@ export function createPhone({
       { icon: '🦪', name: 'Midye Tezgâhı', sub: 'Kısayol: M (sahilde)', fn: () => { dlg.close(); actions.mussel?.(); } },
       { icon: '🏠', name: 'Eve Git', sub: 'Kısayol: I', fn: () => { dlg.close(); actions.home(); } },
       { icon: '🛋', name: 'Ev Kataloğu', sub: 'Eşya al / diz', fn: () => { dlg.close(); actions.furniture(); } },
+      { icon: '👥', name: 'Birlikte Oyna', sub: 'Oda kur / katıl', fn: () => { dlg.close(); actions.coklu?.(); } },
       { icon: '🧑', name: 'Karakter', sub: 'Model seç', fn: () => { dlg.close(); actions.character(); } },
       { icon: '👁', name: actions.isThirdPerson() ? 'FPS Geç' : '3. Şahıs', sub: 'Kısayol: F1 / P', fn: () => { actions.toggleView(); render(); } },
       { icon: '🗺', name: 'Google Harita', sub: 'Uydu & Sokak', fn: () => { dlg.close(); actions.gmap(); } },
@@ -467,6 +468,7 @@ export function createPhone({
     open,
     close,
     update,
-    get busy() { return dlg.open; }
+    get busy() { return dlg.open; },
+    get actions() { return actions; }
   };
 }

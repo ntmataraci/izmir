@@ -35,7 +35,8 @@ export const tl = n => `${n.toLocaleString('tr-TR')} ₺`;
 
 // Sağ altta cüzdan; değişince +/− miktarı kısa süre uçar.
 export function createWalletUI(isActive) {
-  const box = document.createElement('div'); box.className = 'wallet'; document.body.appendChild(box);
+  const box = document.createElement('div'); box.className = 'wallet';
+  (document.getElementById('app') || document.body).appendChild(box);
   const k = document.createElement('span'); k.className = 'wallet-k'; k.textContent = 'Cüzdan'; box.appendChild(k);
   const v = document.createElement('strong'); box.appendChild(v);
   wallet.on((b, d) => {

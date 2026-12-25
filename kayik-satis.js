@@ -20,6 +20,7 @@ export function facingBoat(boats,player,yaw){
   const dx=-Math.sin(yaw),dz=-Math.cos(yaw);
   for(const boat of boats){
     const d=Math.hypot(player.x-boat.px,player.z-boat.pz);
+    if(boat.canoe){if(d<10)return boat;continue}
     if(d>5.5)continue;
     const x=boat.x-player.x,z=boat.z-player.z;
     const cos=(dx*x+dz*z)/Math.hypot(x,z);
@@ -105,6 +106,7 @@ export function boatShop({boats,player,getYaw,active,release,board,getFishing=()
   function open(){
     const boat=target();
     if(!boat||dlg.open)return;
+    if(boat.canoe){hint.hidden=true;board(boat);return}
     selected=boat;release();hint.hidden=true;show(boat);dlg.showModal();
     el('footer button').focus();
   }
@@ -146,6 +148,7 @@ export function boatShop({boats,player,getYaw,active,release,board,getFishing=()
       hint.hidden=!boat;
       if(!boat||boat.id===lastHint)return;
       lastHint=boat.id;
+      if(boat.canoe){hint.textContent='U  ·  Kanoyla balık avı  ·  Ücretsiz';return}
       const saved=ownedName(boat.id);
       const price=discountedPrice(boat.price,fame.value);
       hint.textContent=saved?'U  ·  Kayığım  ·  '+saved:'U  ·  '+boat.name+'  ·  Satın al  '+tl(price);

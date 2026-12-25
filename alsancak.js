@@ -1,4 +1,4 @@
-import {IZGU,WIDTH,buildIzgu,onIzgu} from './izgu.js';
+﻿import {IZGU,WIDTH,buildIzgu,onIzgu} from './izgu.js';
 // Oyunun sıkıştırılmış körfezinde yerel (0,0) rıhtımın ortası.
 // +z iskeleden içeri, -x Kıbrıs Şehitleri'nde videodaki yürüyüş yönü.
 export const AX=710, AZ=2610, MARKET=222;
@@ -107,7 +107,17 @@ export function buildAlsancak({scene,box,cyl,put,textSign,bench,lamp,palm,tree,B
   for(const z of [46,112])for(let j=-3;j<=3;j++)B(cream,0,.086,z+j*1.23,4.8,.012,.57);
   slab(stoneMat,0,78,9.7,54,.078,0xe2d9cd,3);
   slab(stoneMat,0,167,9.7,96,.078,0xe2d9cd,3);
-  slab(stoneMat,-179,MARKET,442,15,.079,0xe3d9cc,3);
+  // Vitrin önü, oluklar ve ortadaki geniş yaya bandı.
+  slab(stoneMat,-179,MARKET,442,6.4,.079,0xd3d0c7,3.6);
+  for(const side of [-1,1]){
+    slab(stoneMat,-179,MARKET+side*5.35,442,4.3,.079,0xe3d9cc,2.4);
+    slab(stoneMat,-179,MARKET+side*3.2,442,.38,.082,0x989891,1.8);
+    for(let x=-388;x<39;x+=16){
+      const z=MARKET+side*3.2;
+      B(metal,x,.087,z,.68,.009,.34);
+      if(!lowPower)for(let k=-4;k<=4;k++)B(0x30373a,x+k*.065,.094,z,.032,.008,.25);
+    }
+  }
   const colors=[0xe3d4bc,0xe0e1dd,0xc79b89,0xcbd1cf,0xf2e7d0,0xe5cbb1];
   let serial=0;
   // Dış normal +z. Dört yüze de pencere ve zemin kat dokusu kapla.
@@ -126,21 +136,38 @@ export function buildAlsancak({scene,box,cyl,put,textSign,bench,lamp,palm,tree,B
     function part(col,a,y,b,W,H,D,rx=0){
       const [px,pz]=pt(a,b);B(col,px,y,pz,W,H,D,yaw,rx);
     }
+    const market=Math.abs(z-MARKET)===16.5&&len>9;
+    const bay=market&&id%4===1;
     for(let i=0;i<levels;i++){
       const y=4.25+i*3.04;
       part(cream,0,y,.135,len,.18,.31);
-      if(id%3!==0){
+      if(bay){
+        // Kapalı çıkma, pencere kayıtları ve kat silmeleri.
+        const a=-len*.16,w=len*.43;
+        part(cream,a,y+1.52,.51,w,3.04,1.04);
+        part(id%3?0x52717c:0x39515b,a,y+1.73,1.045,w-.25,1.94,.06);
+        part(stone,a,y+.7,1.09,w+.15,.12,.24);
+        for(let k=-1;k<=1;k++)part(cream,a+k*w*.24,y+1.73,1.09,.07,1.98,.07);
+        if(!lowPower)part(cream,a,y+2.32,1.09,w,.06,.06);
+      }else if(id%3!==0){
         const a=(id%2-.5)*len*.42;
         part(stone,a,y+.1,.54,len*.46,.19,1.15);
         part(metal,a,y+1,.99,len*.46,.07,.08);
         for(let k=-3;k<=3;k++)part(cream,a+k*len*.074,y+.55,.99,.045,.91,.05);
+        if(market&&i<3&&(i+id)%3===0){
+          part(wood,a,y+.83,1.09,1.35,.24,.29);
+          for(let k=-2;k<=2;k++){
+            const [fx,fz]=pt(a+k*.25,1.12);
+            put('sphere',k%2?0x557446:0x375e45,AX+fx,y+1.02,AZ+fz,.21,.18,.19);
+          }
+        }
       }
       if(i%2===id%2)part(cream,len*.39,y+1,.23,.8,.54,.45);
     }
     // Her vitrinde ayrı kapı, doğrama ve mağaza türüne uygun raf görseli.
     if(name||z>200||Math.abs(x)<120){
       const tiles=/Vodafone|TEKNİK|Tekno|mobil/.test(name)?[15,22]:
-        /Waikiki|İPEKYOL/.test(name)?[6,13,17]:
+        /Waikiki|İPEKYOL|VİNTAGE|BUTİK|SPOR|AYAKKABI/.test(name)?[6,13,17]:
         /Börek|KAFE|KUMRU|ORA|ŞİŞ|KAHVE|DÖNER|KOKOREÇ|BREW|SANDVİÇ|PİZZA|ÖZSÜT|FIRIN|MİDYE|BURGER|BİSTRO|TATLI|PASTANE/.test(name)?[7,12,2]:
         /DÖVİZ/.test(name)?[1]:/mion|ECZANE/.test(name)?[10,21]:
         /OPTİK/.test(name)?[3]:[[11,17],[9,19],[2,7],[3,6],[10,21]][id%5];
@@ -159,12 +186,75 @@ export function buildAlsancak({scene,box,cyl,put,textSign,bench,lamp,palm,tree,B
     }
     if(!name)return;
     const [px,pz]=pt(0,.255);
-    part(navy,0,3.65,.1,len-.12,1.08,.26);
-    sign(name,px,3.65,pz,Math.min(len-.21,11.6),1.04,yaw,bg||'#263336','#fff5db');
+    const fascia=market&&id%3===0?wood:navy;
+    part(fascia,0,3.65,.1,len-.12,1.08,.26);
+    sign(name,px,3.65,pz,Math.min(len-.21,market?Math.max(4.3,name.length*.69):11.6),1.04,yaw,bg||'#263336','#fff5db');
+    if(market){
+      // Caddenin iki yönünden de okunan çıkma tabela.
+      if(id%3===0||/ECZANE|KİTAP|OPTİK/.test(name)){
+        const a=len*.39,label=name==='ECZANE'?'E':name.split(' ')[0];
+        part(metal,a,4.02,.86,.08,.08,1.73);
+        part(fascia,a,3.61,1.02,.14,.8,1.42);
+        for(const dir of [-1,1]){
+          const [sx,sz]=pt(a+dir*.078,1.02);
+          sign(label,sx,3.61,sz,1.37,.73,yaw+dir*Math.PI/2,bg,'#fff7dd');
+        }
+      }
+      // Vitrin eşikleri ve saçak altı aydınlatması.
+      part(stone,0,.145,.18,len-.1,.13,.36);
+      const [lx,lz]=pt(0,.26);
+      B(cream,lx,3.09,lz,len-.45,.055,.13,yaw,0,lampHeadMat);
+    }
     const canvasColor=[0x963932,0x335451,0x35343a,0xd1b186][id%4];
     if(id%4||terrace){
-      part(canvasColor,0,2.98,1,len-.18,.1,2.15,.19);
-      part(canvasColor,0,2.69,2,len-.18,.24,.09);
+      const depth=market?(terrace?2.46:1.26+id%3*.23):2;
+      const edge=3.16-depth*.19;
+      part(canvasColor,0,(3.16+edge)/2,depth/2,len-.18,.1,depth*1.02,.19);
+      part(canvasColor,0,edge-.1,depth,len-.18,.24,.09);
+      if(market){
+        const count=Math.ceil(len/3.7);
+        for(let k=0;k<=count;k++){
+          const a=(len-.4)*(k/count-.5);
+          part(metal,a,(3.16+edge)/2-.085,depth/2,.048,.052,depth*1.02,.19);
+        }
+        if(terrace)part(cream,0,edge-.17,depth+.05,len-.2,.04,.018);
+      }
+    }
+    if(market&&terrace){
+      const a=len*.33;
+      const [tx,tz]=pt(a,2.14);
+      solid(tx,tz,.82,.56);
+      for(const dir of [-1,1])part(wood,a,.68,2.14+dir*.14,.81,1.23,.065,-dir*.22);
+      part(0x253c39,a,.73,2.32,.72,1,.06,-.22);
+      sign('MENÜ',tx,1.04,tz+c*.17,.61,.2,yaw,'#253c39');
+      for(let k=0;k<4;k++)part(cream,a,.84-.13*k,2.35+k*.029,.43+.1*(k%2),.021,.015);
+      for(const dir of [-1,1]){
+        const [fx,fz]=pt(dir*(len/2-.86),1.28);
+        solid(fx,fz,.8,.66);
+        part(wood,dir*(len/2-.86),.38,1.28,.8,.62,.66);
+        for(let k=-1;k<=1;k++)put('sphere',k?0x375e45:0x557446,AX+fx+k*.21,k?.86:1.06,AZ+fz,.26,.38,.32);
+      }
+    }else if(market&&/KİTAP|SAHAF|İPEKYOL|Waikiki|LOVA|FOTOĞRAF|BUTİK/.test(name)){
+      const a=-len*.29,[tx,tz]=pt(a,.83);
+      solid(tx,tz,2,.69);
+      if(/KİTAP|SAHAF|FOTOĞRAF/.test(name)){
+        part(wood,a,.86,.57,2,1.52,.1);
+        for(let k=0;k<3;k++){
+          part(wood,a,.25+k*.48,.84,2,.06,.58);
+          for(let j=0;j<7;j++)part([blue,cream,0x963932,0xd1b186,navy][(j+k)%5],a+(j-3)*.27,.46+k*.48,.81,.24,.37,.07,-.2);
+        }
+      }else{
+        for(const dir of [-1,1]){
+          part(metal,a+dir*.92,.86,.83,.05,1.52,.05);
+          part(metal,a+dir*.92,.14,.83,.1,.1,.65);
+        }
+        part(metal,a,1.6,.83,1.9,.05,.05);
+        for(let j=0;j<13;j++){
+          const p=a+(j-6)*.133;
+          part(metal,p,1.52,.83,.018,.16,.018);
+          part([cream,0x963932,blue,navy,0xd1b186][Math.floor(j/3)],p,1.05,.83,.115,.8+(j%3)*.06,.47);
+        }
+      }
     }
     if(terrace){
       for(const a of [-2.1,1.55]){
@@ -213,13 +303,14 @@ export function buildAlsancak({scene,box,cyl,put,textSign,bench,lamp,palm,tree,B
   for(let i=0;i<5;i++)building(13,128.5+19*i,16.5,19,2+i%2,-Math.PI/2,null);
   for(let i=0;i<2;i++)building(-13,198.4+10.7*i,16.5,10.7,3,Math.PI/2,i?'mobil team':null);
   // 00:43–01:49. Kıbrıs Şehitleri'nde karşı sıradaki ve sağdaki cepheler.
-  const left=['Teyzem Börek','Vodafone','Tekno Pluss','yakın','KAFE','ÇÖP ŞİŞ','KİTAP','KAHVE','ECZANE','PASTANE','OPTİK','FIRIN','mion','LOVA','İZMİR MİDYE','KORDON DÖVİZ','FOTOĞRAF'];
-  const right=['TEKNİK SERVİS','İPEKYOL','LC Waikiki','PİZZA','ORA','KUMRU','BURGER','SANDVİÇ','KAHVE','BİSTRO','PASTANE','ÇİKOLATA','ÖZSÜT'];
+  // Aradaki küçük işletmeler temsili. null, İzgü Sokak geçidi.
+  const left=['Teyzem Börek','ÇİÇEKÇİ','Vodafone','Tekno Pluss','SAHAF','yakın','KAFE','TAKI','ÇÖP ŞİŞ','KİTAP','PLAK',null,'ECZANE','GÖZLÜK','PASTANE','OPTİK','ÇANTA','FIRIN','mion','BUTİK','LOVA','İZMİR MİDYE','KURUYEMİŞ','KORDON DÖVİZ','FOTOĞRAF'];
+  const right=['TEKNİK SERVİS','SAAT','İPEKYOL','AYAKKABI','LC Waikiki','SPOR','PİZZA','ORA','DONDURMA','KUMRU','BÜFE','BURGER','SANDVİÇ','KIRTASİYE','KAHVE','VİNTAGE','BİSTRO','PASTANE','PARFÜMERİ','ÇİKOLATA','BUTİK','ÖZSÜT'];
   const tones=['#155365','#bb302f','#d98c26','#63463e','#253236'];
   const row=(names,side)=>{
     let edge=side===1?28:-21.25;
-    for(let i=0;edge> -400;i++){
-      const width=13+(i*7%6)*1.65;
+    for(let i=0;i<names.length;i++){
+      const width=i===names.length-1?edge+400.5:13+(i%6)*1.65;
       if(side===1&&edge-width<IZGU&&IZGU<edge){
         // Karataş karşısındaki köşe bloklarını ayır, sokak ağzı açık kalsın.
         for(const dir of [1,-1]){
@@ -228,10 +319,9 @@ export function buildAlsancak({scene,box,cyl,put,textSign,bench,lamp,palm,tree,B
         }
         edge-=width;continue;
       }
-      const name=names[Math.floor(i*names.length/(side===1?25:22))];
-      const display=i===0||name!==names[Math.floor((i-1)*names.length/(side===1?25:22))]?name:null;
-      building(edge-width/2,MARKET+side*16.5,width,18,3+(i*3+(side>0?2:0))%5,side===1?Math.PI:0,display,
-        name==='LC Waikiki'?'#22439c':name==='ECZANE'?'#b32331':tones[i%5],display&&/ORA|ŞİŞ|KAHVE|KAFE|ÖZSÜT|Börek|BURGER|KUMRU/.test(display));
+      const name=names[i];
+      building(edge-width/2,MARKET+side*16.5,width,18,3+(i*3+(side>0?2:0))%5,side===1?Math.PI:0,name,
+        name==='LC Waikiki'?'#22439c':name==='ECZANE'?'#b32331':tones[i%5],/ORA|ŞİŞ|KAHVE|KAFE|ÖZSÜT|Börek|BURGER|KUMRU/.test(name));
       edge-=width;
     }
   };
@@ -242,10 +332,16 @@ export function buildAlsancak({scene,box,cyl,put,textSign,bench,lamp,palm,tree,B
     const x=j===7?IZGU-6:-12-22*j;
     lamp(AX+x,AZ+MARKET+4.4,5.2);solid(x,MARKET+4.4,.22,.22);
     if(j%3===0){
-      tree(AX+x,AZ+MARKET-4.21,6);solid(x,MARKET-4.21,.7,.7);
+      tree(AX+x,AZ+MARKET-4.21,6);
       B(metal,x,7,MARKET,.038,.038,15);B(cream,x,6.15,MARKET,.045,1.67,2.6,0,0,flag);
+      const z=MARKET-4.21;
+      for(const dir of [-1,1]){
+        B(stone,x+dir*.72,.14,z,.13,.12,1.57);
+        B(stone,x,.14,z+dir*.72,1.31,.12,.13);
+      }
+      B(0x584436,x,.095,z,1.32,.02,1.32);
+      solid(x,z,1.56,1.56);
     }
-    for(const side of [-1,1])B(0xa19687,x, .085,MARKET+side*3,22,.012,.11);
   }
   for(const [x,z,yaw,label] of [[3,53,Math.PI,'ENVER DÜNDAR BAŞAR SK. ↑'],[3,103,Math.PI,'CUMHURİYET BLV.'],[2,215,Math.PI,'KIBRIS ŞEHİTLERİ CD. →'],[-8,225,-Math.PI/2,'İSKELE   ←']]){
     C(metal,x,1.55,z,.056,3.1);solid(x,z,.14,.14);sign(label,x,2.88,z,4.5,.63,yaw,'#165a75');
@@ -279,3 +375,4 @@ export function buildAlsancak({scene,box,cyl,put,textSign,bench,lamp,palm,tree,B
   for(const [m,b] of surfaces)b.mesh(m);
   return {cars,diners,canWalk,bars};
 }
+

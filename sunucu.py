@@ -1,4 +1,5 @@
 """Önbelleği kapalı yerel sunucu: tarayıcı her açılışta güncel dosyaları yükler."""
+import errno
 import http.server
 import socketserver
 
@@ -15,6 +16,15 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
 
 NoCacheHandler.extensions_map[".js"] = "text/javascript"
 
-with socketserver.ThreadingTCPServer(("127.0.0.1", PORT), NoCacheHandler) as httpd:
+try:
+    httpd = socketserver.ThreadingTCPServer(("127.0.0.1", PORT), NoCacheHandler)
+except OSError as hata:
+    if getattr(hata, "winerror", None) != 10048 and hata.errno != errno.EADDRINUSE:
+        raise
+    print(f"{PORT} portu zaten kullaniliyor; oyun buyuk olasilikla baska bir pencerede acik.")
+    print(f"Tarayicida su adresi acin: http://127.0.0.1:{PORT}")
+    raise SystemExit(0)
+
+with httpd:
     print(f"Sunucu hazir: http://127.0.0.1:{PORT}")
     httpd.serve_forever()

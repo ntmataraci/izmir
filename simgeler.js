@@ -1,3 +1,4 @@
+import { leafBall } from './sahil-bahce.js';
 import {schoolOutline} from './ulvi-plan.js';
 import * as T from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
@@ -101,7 +102,7 @@ export function addLandmarks({ scene, textSign, flag, lowPower = false }) {
   };
   const GEOS = {
     box: new T.BoxGeometry(), cyl: new T.CylinderGeometry(1, 1, 1, 18), cyl8: new T.CylinderGeometry(1, 1, 1, 8),
-    sphere: new T.SphereGeometry(1, 14, 10), ico: new T.IcosahedronGeometry(1, 1), cone: new T.ConeGeometry(1, 1, 16),
+    sphere: new T.SphereGeometry(1, 14, 10), ico: new T.IcosahedronGeometry(1, 1), tac: leafBall(), cone: new T.ConeGeometry(1, 1, 16),
   };
   const batches = new Map(), o3 = new T.Object3D();
   function add(mk, gk, color, x, y, z, sx, sy, sz, ry = 0, rx = 0, rz = 0) {
@@ -165,7 +166,7 @@ export function addLandmarks({ scene, textSign, flag, lowPower = false }) {
     const rnd = seq(Math.floor(x * 31 + z * 7) >>> 0);
     for (let k = 0; k < 6; k++) {
       const a = k * 2.4, d = r * .45 * Math.sqrt(rnd() + .2);
-      add('leaf', 'ico', [0x4f6b34, 0x5c7a3a, 0x46612f][k % 3], x + Math.cos(a) * d, h * .72 + rnd() * r * .5, z + Math.sin(a) * d, r * .75, r * .62, r * .75);
+      add('leaf', 'tac', [0x4f6b34, 0x5c7a3a, 0x46612f][k % 3], x + Math.cos(a) * d, h * .72 + rnd() * r * .5, z + Math.sin(a) * d, r * .75, r * .62, r * .75);
     }
   }
   function flagPole(x, z, h, w = 2.7) {
@@ -267,9 +268,9 @@ export function addLandmarks({ scene, textSign, flag, lowPower = false }) {
     const prnd = seq(1212);
     for (let i = 0; i < 9; i++) {
       const u = .45 + i * .4, hgt = .3 + prnd() * .55;
-      add('leaf', 'ico', [0x4c7a36, 0x6a8f3e, 0x3e6b34][i % 3], ...f.at(u, .55).flatMap((c, j) => j ? [1.35 + hgt / 2, c] : [c]), .22 + prnd() * .12, hgt / 2 + .1, .2);
+      add('leaf', 'tac', [0x4c7a36, 0x6a8f3e, 0x3e6b34][i % 3], ...f.at(u, .55).flatMap((c, j) => j ? [1.35 + hgt / 2, c] : [c]), .22 + prnd() * .12, hgt / 2 + .1, .2);
     }
-    for (const u of [.5, 3.6]) { f.cyl('std', 0x9a5a3c, u, 1.22, .3, .17, .35); add('leaf', 'ico', 0x557f39, ...f.at(u, .3).flatMap((c, j) => j ? [1.75, c] : [c]), .3, .45, .3); }
+    for (const u of [.5, 3.6]) { f.cyl('std', 0x9a5a3c, u, 1.22, .3, .17, .35); add('leaf', 'tac', 0x557f39, ...f.at(u, .3).flatMap((c, j) => j ? [1.75, c] : [c]), .3, .45, .3); }
     f.box('std', 0x8a8174, 2.6, .35, .04, .9, .3, .05); // havalandırma menfezi
     for (let i = 0; i < 4; i++) f.box('std', 0x5f5a52, 2.6, .25 + i * .065, .07, .82, .02, .01);
 

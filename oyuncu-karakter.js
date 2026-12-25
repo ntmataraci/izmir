@@ -4,7 +4,7 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { dress } from './kiyafet.js';
 import { giydir } from './elbiseli-kadin.js';
 
-const KIYAFET_INDEX = {
+export const KIYAFET_INDEX = {
   emma_casual: 0,
   carlos_casual: 1,
   andre_casual: 2,
@@ -47,7 +47,7 @@ const CSS = `
 #char-btn[hidden]{display:none!important}`;
 
 // Kök hareketini kaldır (oyun yürütür); adım boyunu döndür.
-function prepareMotion(clip) {
+export function prepareMotion(clip) {
   const track = clip.tracks.find(t => t.name.endsWith('Hips.position'));
   if (!track) return 1.4;
   const { values, times } = track;
@@ -377,6 +377,7 @@ export function createPlayerAvatar({ scene, renderer, getPlayer, eye = 1.65, toa
     hit(strength = .5) { lean.rotation.x = -.25 - .3 * strength; },
     get thirdPerson() { return third && !!actor; },
     get chosen() { return chosen; },
+    get yon() { return facing; },
     get busy() { return dlg.open; },
     get state() { return actor ? { chosen, third, w: { ...actor.w }, visible: holder.visible } : { chosen, third }; },
   };

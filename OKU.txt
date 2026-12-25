@@ -256,7 +256,7 @@ Duraklar:
   31 Uçan Yunuslar Heykeli (Girne Bulvarı'nın denize indiği yer)
   32 Bostanlı Vapur İskelesi (yanaşmış vapur, feribot rampası)
   33 Bostanlı Barınağı (dalgakıran, yüzer iskeleler, tekneler, kambur yaya köprüsü)
-Kıyı şeridinde, yani sahil parkında, gezinti yolunda ve iskelelerde yürünebilir.
+Sahil parkında, iskelelerde ve bütün Bostanlı sokaklarında yürünebilir (bkz. BOSTANLI YENİLEMESİ).
 İçerideki binalar yalnızca görünüm içindir. Taksiyle "Bostanlı İskelesi"ne de gidebilirsin.
 Bostanlı İskelesi: kayıtlı cam cephe ve geniş saçak, yanaşmış çift başlı şehir hattı vapuru,
 iki yandaki rıhtıma kıç bağlı balıkçı kayıkları, önündeki aktarma alanında park etmiş otobüsler
@@ -461,3 +461,32 @@ MEVSİMLER VE KAR TOPU SAVAŞI
 - Kar topu savaşı yalnız kışın, sahil durağının (2) yanındaki karlı alanda. Boşluk: başlat; basılı tut: güç, bırak: at.
   Shift: siper al, Esc: çekil. 90 saniye, 4 rakip, ödül 150 TL (hiç vurulmazsan +100) ve 30 Ün.
 - Zorluk kar-topu.js başındaki SURE, CAN, RAKIP_CAN ve yapayZeka içindeki 1.8 (atış dağınıklığı, büyüdükçe kolay).
+
+KARŞIYAKA SAHİLİ (2. DÜZENLEME)
+- Denize inen beton basamaklar (3) ve seyir iskeleleri (2): sahil-parki.js, yerler YERLER listesinde. Üzerlerinde yürünür.
+- Çocuk parkı, çim tepecikler, süs havuzları, tuğla döşeli otopark ve çiçekli bitki adaları: sahil-bahce.js, ISTEK listesi.
+  Boş çimlere otomatik yerleşir; sığacak yer bulunmazsa o öğe atlanır. Konumlar gerçek yerlerle birebir değildir.
+- Yalı Bulvarı'nda palmiye sırası (sahil-dokusu.js), denize bakan apartmanlarda beyaz-gri cephe ve boydan balkon (world.js, YALI).
+- Karşı yamaçlarda yapılar, daha gri ve ince dalgalı deniz, geceleri daha az yıldız ve ufukta şehir parıltısı (world.js).
+
+BOSTANLI YENİLEMESİ (25.12.2026)
+- Bostanlı'nın bütün sokaklarında kaldırım, bordür, refüj, köprü, ağaç ve lamba var; sokakların neredeyse hepsinde yürünür.
+  Haritanın bittiği yerde yol "YOL KAPALI" bariyeriyle kapanır.
+- Dosyalar: bostanli-yol.js (yol, köprü, ray, park etmiş araç), bostanli-cephe.js (dükkân, tabela, balkon, çatı),
+  bostanli-dogu.js (yunuslar ve doğu parkları), bostanli-bati.js (batı sahili, parklar, sahalar, duraklar),
+  bostanli-modeller.js (büfe, oyun grubu, durak gibi modeller). Doğu ile batı x = -2130 çizgisinde buluşur.
+- Kiralık motor, bisiklet ve scooter Bostanlı sokaklarında da var (bisiklet.js, istasyon aralığı 260 m); radarda yeşil nokta.
+- Trafik: araçlar yolun sonunda kaybolmaz, bağlanan sokağa döner. Bostanlı'daki araçlar ve yayalar oyuncunun
+  çevresinde yeniden kullanılır (trafik.js, world.js). Tramvay Bostanlı'ya uzar, İZBAN hattında tren çalışır.
+- Harita verisini yeniden üretmek için: python tools/bostanli_hazirla.py, sonra node tools/bostanli_duzenle.mjs
+  (çıktı: data/bostanli_osm.js). Bina, yol ve dükkân yerleri OpenStreetMap'ten; mobilya yerleri yaklaşıktır.
+
+BİRLİKTE OYNA (ÇOK OYUNCULU, coklu.js)
+- Sol üstteki "Birlikte oyna" düğmesi ya da telefon (T) > Birlikte Oyna. Biri oda kurar, ötekiler 5 harfli kodla veya
+  davet bağlantısıyla (?oda=KOD) katılır. En çok 8 kişi. Oda kuran çıkınca oda kapanır.
+- Görünenler: karakter, forma/tişört, yürüme ve koşma, bisiklet/scooter/motor, ad etiketi, radardaki nokta. Sohbet: Enter.
+  Pencerede "Yanına git" arkadaşının yanına ışınlar. Işık, mevsim ve hava oda sahibinden alınır.
+- Eşitlenmeyenler: trafik, yayalar, mini oyunlar, para ve eşyalar. Kayıkta ya da taksideki oyuncunun yalnız adı görünür.
+- Bağlantı PeerJS 1.5.5 iledir (vendor/peerjs.min.js, MIT). Tarafları PeerJS'in ücretsiz ortak sunucusu buluşturur; internet
+  gerekir. Oyuncular doğrudan bağlandığı için birbirinin IP adresini görebilir. Odaya girilmedikçe hiçbir bağlantı kurulmaz.
+- Davet bağlantısı oyunun açıldığı adresi taşır: 127.0.0.1 adresi yalnız senin bilgisayarında açılır.

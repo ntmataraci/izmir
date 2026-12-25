@@ -138,8 +138,38 @@ function carParts(close=false) {
   return [mergeGeometries(panels),mergeGeometries(trim)];
 }
 
-export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal) {
-  const roads=paths.filter(p=>['primary','secondary','tertiary'].includes(p.k)&&p.len>60);
+// Haritada bir cadde onlarca parçadır; araç parça sonunda silinip başa dönüyordu. Tek yönlü parçalar
+// uç uca eklenir: ucun önünde, aynı yöne giden en yakın parça aranır (kavşak boşluğu 24 m'ye kadar).
+function zincirle(list){
+  const kalan=list.slice(),out=[];
+  const yon=(p,son)=>{const q=p.pts,[a,b]=son?[q.at(-2),q.at(-1)]:[q[0],q[1]],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/L,(b[1]-a[1])/L]};
+  const uygun=(a,b)=>{ // b, a'nın devamı mı? küçük puan iyi
+    const [x,z]=a.pts.at(-1),[u,v]=b.pts[0],d=Math.hypot(u-x,v-z),y=yon(a,true),w=yon(b,false),aci=y[0]*w[0]+y[1]*w[1];
+    if(d<4.5)return aci>.45?d+(1-aci)*6:null;
+    return d<24&&aci>.8&&((u-x)*y[0]+(v-z)*y[1])/d>.9?d+(1-aci)*20:null;
+  };
+  while(kalan.length){
+    let c=kalan.shift();const parca=[c];
+    for(let ileri=true;;){
+      let en=null;for(const p of kalan){const q=ileri?uygun(parca.at(-1),p):uygun(p,parca[0]);if(q!==null&&(!en||q<en.q))en={q,p}}
+      if(!en){if(!ileri)break;ileri=false;continue}
+      kalan.splice(kalan.indexOf(en.p),1);ileri?parca.push(en.p):parca.unshift(en.p);
+    }
+    if(parca.length>1){
+      const pts=[];for(const p of parca)for(const q of p.pts)if(!pts.length||Math.hypot(q[0]-pts.at(-1)[0],q[1]-pts.at(-1)[1])>.3)pts.push(q);
+      const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+      const uzun=parca.reduce((a,b)=>b.len>a.len?b:a);
+      c={...uzun,pts,cum,len:cum.at(-1),n:parca.some(p=>p.n==='Yalı Bulvarı')?'Yalı Bulvarı':uzun.n};
+    }
+    out.push(c);
+  }
+  return out;
+}
+
+export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal,bati=[]) {
+  const ana=paths.filter(p=>['primary','secondary','tertiary'].includes(p.k)),tekYon=p=>p.bulvar||p.tek;
+  const zincir=zincirle([...ana.filter(tekYon),...bati.filter(p=>p.tek&&/trunk|primary|secondary/.test(p.k)).map(p=>({...p,bulvar:true}))]);
+  const roads=[...ana.filter(p=>!tekYon(p)),...zincir.filter(p=>p.pts.some(([x])=>x>-1061))].filter(p=>p.len>60);
   const cars=[], palette=[0xf4f4f2,0x91979d,0x2b333c,0xc5cccf,0xf6f5ee,0x163654,0xe7a51b];
   // İskele önündeki iki yolun OSM çizim yönü trafik yönüyle aynı.
   const waterfront=roads.filter(p=>p.n==='Yalı Bulvarı' && p.pts.some(([x,z])=>Math.hypot(x,z)<60));
@@ -148,6 +178,63 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
     const p=others[Math.floor(rnd()*others.length)];
     cars.push({p,s:rnd()*p.len,// Bulvarda her yol tek yönlü ve iki şeritlidir
       dir:p.bulvar?(rnd(),1):rnd()<.5?1:-1,speed:6+rnd()*6,offset:p.bulvar?(i%2?2.05:-1.95):p.w*.23,color:palette[Math.floor(rnd()*palette.length)]});
+  }
+  // Bostanlı: mahalle büyük olduğundan araçlar oyuncunun çevresindeki yollara dağıtılır (yol bitince ya da uzakta kalınca).
+  const batiYol=[...bati.filter(p=>!(p.tek&&/trunk|primary|secondary/.test(p.k))),...zincir.filter(p=>!waterfront.includes(p)&&p.pts.some(([x])=>x<-1062))].filter(p=>p.len>70),batiNokta=[];
+  for(const p of batiYol){const agir=/trunk|primary|secondary/.test(p.k)?3:p.k==='tertiary'?2:1;for(let s=10;s<p.len;s+=30){const o=samplePath(p,s,{});for(let j=0;j<agir;j++)batiNokta.push([p,s,o.x,o.z])}}
+  const serit=(c,p,i)=>{c.p=p;c.dir=p.tek?1:i%2?1:-1;c.offset=c.motor?(p.tek?.05:p.w*.5-.85):p.tek&&p.w>7?(i%4<2?1.95:-1.95):p.w*.23;c.speed=/residential|unclassified/.test(p.k)?4.5+i%3:8+i%5};
+  // Yakındaki yol noktaları (oyuncu 60 m'den çok yer değiştirince yenilenir). Işınlanınca her yere,
+  // yürürken yalnız 150 m'den uzağa; kameranın önündeyse 250 m'den uzağa konur ki göz önünde belirmesin.
+  let cevre=[],cx=1e9,cz=1e9,isinlandi=0;
+  const bak=new T.Vector3();
+  const yerlestir=(c,eye)=>{
+    if((eye.x-cx)**2+(eye.z-cz)**2>3600){
+      if((eye.x-cx)**2+(eye.z-cz)**2>22500)isinlandi=12;
+      cx=eye.x;cz=eye.z;cevre=batiNokta.filter(n=>{const d=(n[2]-cx)**2+(n[3]-cz)**2;return d>900&&d<115600});
+    }
+    for(let t=0;t<10&&cevre.length;t++){
+      const [p,s,x,z]=cevre[Math.floor(Math.random()*cevre.length)],dx=x-eye.x,dz=z-eye.z,d=Math.hypot(dx,dz);
+      if(!isinlandi&&(d<150||d<250&&dx*bak.x+dz*bak.z>0))continue;
+      serit(c,p,c.sira);c.s=s;c.uyku=false;c.kt=0;return;
+    }
+    c.uyku=true;
+  };
+  if(batiNokta.length)for(let i=0;i<(lowPower?18:72);i++){
+    const c={s:0,sira:i,bati:true,uyku:true,x:0,z:9e4,yaw:0,color:palette[i%palette.length]};serit(c,batiYol[0],i);cars.push(c);
+  }
+  // Yol ağı: yol bitince araç kavşaktaki başka bir yola geçer; çıkmazda geri döner.
+  const agKare=new Map(),AK=14;
+  for(const p of new Set([...others,...batiYol,...waterfront]))for(let s=0;s<=p.len;s+=5){const o=samplePath(p,s,{}),k=Math.floor(o.x/AK)+','+Math.floor(o.z/AK);const v=[p,s,o.x,o.z,o.dx,o.dz];agKare.has(k)?agKare.get(k).push(v):agKare.set(k,[v])}
+  function kavsak(c){
+    const e=samplePath(c.p,c.dir>0?c.p.len:0,{}),hx=e.dx*c.dir,hz=e.dz*c.dir,aday=[],katilim=[];
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const [p,s,x,z,dx,dz] of agKare.get((Math.floor(e.x/AK)+i)+','+(Math.floor(e.z/AK)+j))||[]){
+      if(p===c.p||Math.hypot(x-e.x,z-e.z)>13)continue;
+      if(waterfront.includes(p)){if(dx*hx+dz*hz>-.35)katilim.push([p,s]);continue}
+      for(const d of tekYon(p)?[1]:[1,-1])if((d>0?p.len-s:s)>18&&(dx*hx+dz*hz)*d>-.35)aday.push([p,s,d]);
+    }
+    if(!aday.length&&katilim.length&&(tekYon(c.p)||Math.random()<.5)){if(!katil(c,...katilim[katilim.length>>1])){c.s=c.dir>0?c.p.len-.5:.5;c.hold=.7}return}
+    c.gecis=true;
+    if(aday.length){
+      const [p,s,d]=aday[Math.floor(Math.random()*aday.length)],i=c.sira??0;
+      c.p=p;c.s=s;c.dir=d;c.offset=c.motor?(tekYon(p)?.05:Math.max(p.w*.23+1.35,p.w*.5-.75)):tekYon(p)&&p.w>7?(i%4<2?1.95:-1.95):p.w*.23;
+    }else if(!tekYon(c.p))c.dir*=-1;
+    else if(c.bati)c.uyku=true;                  // haritanın ucu: başka yerde yeniden doğar
+    else c.s=c.dir>0?1.5:c.p.len-1.5,c.gecis=false;
+  }
+  // Yalı Bulvarı'na katılma: sıradaki araçlar arasında boşluk varsa araya girer, yoksa bekler (false).
+  // Bulvarın araç sayısı artmasın diye uzaktaki bir araç onun yerine serbest kalır.
+  let bakis=null;
+  function katil(c,p,s){
+    for(const q of queues){
+      const M=q.members;if(M[0]?.p!==p||!!M[0].motor!==!!c.motor)continue;
+      if(M.some(m=>{const d=Math.abs(m.s-s);return Math.min(d,p.len-d)<(c.motor?4:8.5)}))continue;
+      const v=M.findIndex(m=>(m.x-bakis.x)**2+(m.z-bakis.z)**2>250000);if(v<0||M.length<3)continue;
+      const u=M[v],{lane,sign,offset}=u;M.splice(v,1);
+      Object.assign(u,{p:c.p,bati:c.bati,uyku:!!c.bati,sign:undefined,step:undefined,s:c.dir>0?2:c.p.len-2,dir:c.dir,offset:c.offset});
+      Object.assign(c,{p,s,dir:1,lane,sign,offset,bati:false,uyku:false,step:0,velocity:3,gecis:true});
+      const i=M.findIndex(m=>m.s>s);M.splice(i<0?M.length:i,0,c);return true;
+    }
+    return false;
   }
   const queues=[];
   for(const p of waterfront) {
@@ -160,7 +247,7 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
     }
     for(const [lane,offset] of [2.1,-2.1].entries()){
       const members=[];
-      const count=Math.ceil(p.len/(lowPower?52:30));
+      const count=Math.min(lowPower?26:95,Math.ceil(p.len/(lowPower?52:30))); // hat Bostanlı'ya kadar sürer
       for(let i=0;i<count;i++){
         const car={p,s:(i+.15+lane*.5+.13*Math.sin(i*2))*p.len/count,dir:1,speed:7+lane*2,offset,lane,sign,color:palette[(i+lane*2)%palette.length]};
         cars.push(car);members.push(car);
@@ -172,7 +259,7 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
   const motors=[];
   const addMotor=(p,s,dir,speed,offset)=>{const i=motors.length,m={p,s,dir,speed,offset,motor:true,hl:.95,hw:.38,rider:i%2,tint:i%MOTOR_RENK.length,x:0,z:0,yaw:0,lean:0};motors.push(m);return m;};
   for(const p of waterfront){
-    const line=cars.find(c=>c.p===p),n=Math.max(1,Math.round(p.len/(lowPower?260:150))),members=[];
+    const line=cars.find(c=>c.p===p),n=Math.min(lowPower?4:16,Math.max(1,Math.round(p.len/(lowPower?260:150)))),members=[];
     for(let i=0;i<n;i++)members.push(Object.assign(addMotor(p,(i+.6)*p.len/n,1,9.5+i%3,0),{sign:line?.sign}));
     const q=queues.find(q=>q.members[0]?.p===p);
     if(q)queues.push({members,limit:q.limit+1.6,gap:3.2});
@@ -182,6 +269,7 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
       const p=list[(i*7+3)%list.length];
       addMotor(p,(i*.37%1)*p.len,p.bulvar||i%2?1:-1,8.5+i%4,p.bulvar?.05:Math.max(p.w*.23+1.35,p.w*.5-.75));
     }}
+  if(batiNokta.length)for(let i=0;i<(lowPower?4:16);i++){const m=addMotor(batiYol[0],0,1,9,1);Object.assign(m,{bati:true,uyku:true,sira:i,z:9e4})}
   const [body,details]=carParts().map((geo,index)=>{
     const mesh=new T.InstancedMesh(geo,new T.MeshStandardMaterial({vertexColors:index===1,roughness:.4,metalness:.18}),cars.length+parked.length);
     mesh.castShadow=mesh.receiveShadow=true;
@@ -227,6 +315,7 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
   headLights.frustumCulled=tailLights.frustumCulled=false;
   headLights.visible=tailLights.visible=false;
   if(cars.length){scene.add(headLights,tailLights);}
+  cars.forEach((c,i)=>{c.sira??=i});motors.forEach((c,i)=>{c.sira??=i});
   const matrix=new T.Matrix4(), point={};
   const fleet=[...cars,...parked],all=[...cars,...motors,...parked];
   const colors=fleet.map(c=>new T.Color(c.color));
@@ -271,10 +360,19 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
         car.step=Math.max(0,Math.min(space,car.velocity*dt));
       }
     }
+    const goz=bakis=camera.position,batida=goz.x<-880&&goz.z<720;
+    camera.getWorldDirection(bak);if(isinlandi>0)isinlandi--;
     const advance=c=>{
+      if(c.bati){
+        if(!batida){c.uyku=true;c.z=9e4;cx=1e9;return}
+        if(c.uyku||(c.x-goz.x)**2+(c.z-goz.z)**2>160000){yerlestir(c,goz);if(c.uyku){c.z=9e4;return}}
+      }
       // Önünde oyuncu varsa ya da çarpıştıysa fren (carpisma.js hold verir).
       if(c.hold>0){c.hold-=dt;c.velocity=0;}
-      c.s=T.MathUtils.euclideanModulo(c.s+(c.hold>0?0:(c.step??c.dir*c.speed*dt)),c.p.len);
+      c.s+=c.hold>0?0:(c.step??c.dir*c.speed*dt);
+      if(c.step!==undefined)c.s=T.MathUtils.euclideanModulo(c.s,c.p.len);
+      else if(c.dir>0?c.s>c.p.len-1:c.s<1)kavsak(c);
+      const eskiX=c.x,eskiZ=c.z;
       samplePath(c.p,c.s,point);
       const dx=point.dx*c.dir, dz=point.dz*c.dir;
       let offset=c.offset;
@@ -286,8 +384,13 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
       }
       c.x=point.x-dz*offset;
       c.z=point.z+dx*offset;
+      // Yeni yola geçiş: konum farkı bir iki saniyede erir, araç kavşakta kayarak döner
+      if(c.gecis&&!Number.isFinite(eskiX+eskiZ))c.gecis=false; // ilk karede dönen aracın eski yeri yok
+      if(c.gecis){c.gecis=false;c.kx=eskiX-c.x;c.kz=eskiZ-c.z;c.kt=2.5}
+      if(c.kt>0){c.kt-=dt;const f=Math.exp(-2.4*dt);c.kx*=f;c.kz*=f;c.x+=c.kx;c.z+=c.kz}
       const yaw=Math.atan2(-dz,dx);
       if(c.motor&&dt>0){const t=Math.atan2(Math.sin(yaw-c.yaw),Math.cos(yaw-c.yaw));c.yaw+=t*Math.min(1,dt*5);c.lean+=(T.MathUtils.clamp(t*.9,-.4,.4)-c.lean)*Math.min(1,dt*4);}
+      else if(c.kt>0&&c.yaw!==undefined){const t=Math.atan2(Math.sin(yaw-c.yaw),Math.cos(yaw-c.yaw));c.yaw+=t*Math.min(1,dt*3.2)}
       else c.yaw=yaw;
     };
     cars.forEach(advance);motors.forEach(advance);
@@ -315,7 +418,7 @@ export function createTraffic(scene,paths,parked,lowPower,rnd,samplePath,signal)
     if(headLights.visible){headLights.instanceMatrix.needsUpdate=tailLights.instanceMatrix.needsUpdate=true;}
     drawMotors(eye,air);
   };
-  update.fleet=all;update.moving=cars.length+motors.length;update.motors=motors;update.roads=roads;
+  update.fleet=all;update.moving=cars.length+motors.length;update.motors=motors;update.roads=roads;update.batiYol=batiYol;
   update.setNight=night=>{
     reflectStrength.value=night ? .15 : 1;
     headLights.visible=tailLights.visible=!!night && cars.length>0;

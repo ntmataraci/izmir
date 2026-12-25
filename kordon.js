@@ -1,4 +1,5 @@
 import { buildKonakPier } from './konak-pier.js';
+import { buildKonakIskele, konakOverpassHeight, konakOverpassWalk } from './konak-iskele.js';
 import { buildPasaportBlocks } from './pasaport-bloklar.js';
 import { buildPasaport } from './pasaport.js';
 import * as T from './vendor/three.module.min.js';
@@ -131,7 +132,8 @@ export function buildKordon({ scene, facadeMats, displayMats, flag, box, cyl, pu
   for (let i = 0; i < KORDON.base.length - 1; i++) {
     const [u, b] = KORDON.base[i], r = KORDON.road[i];
     const a0 = b + 13, a1 = r - roadW / 2 - 4.2;
-    const ok = a1 - a0 > 4 && i % 10 !== 9 && !inSquare(u, (a0 + a1) / 2) && !inGrass(u, (a0 + a1) / 2) && !nearPier(u, (a0 + a1) / 2, 4) && onLand(u, a0);
+    const inKonakForecourt = u < -2498 && u > -2628;
+    const ok = !inKonakForecourt && a1 - a0 > 4 && i % 10 !== 9 && !inSquare(u, (a0 + a1) / 2) && !inGrass(u, (a0 + a1) / 2) && !nearPier(u, (a0 + a1) / 2, 4) && onLand(u, a0);
     lawnSeg.push(ok ? [a0, a1] : null);
   }
   for (let i = 0; i < lawnSeg.length - 1; i++) {
@@ -152,7 +154,8 @@ export function buildKordon({ scene, facadeMats, displayMats, flag, box, cyl, pu
 
   // Palmiyeler (gerçek ağaçlar + iki sıra), lambalar ve denize bakan banklar.
   const palms = KORDON.palms.map(p => [...p]);
-  const free = (u, v, r) => onLand(u, v) && !inSquare(u, v) && !nearPier(u, v, 3) && !solids.some(([a, b, q]) => Math.hypot(a - u, b - v) < r + q);
+  const inKonakInfra = (u, v) => (u < -2380 && u > -2660 && Math.abs(v - (roadV(u) - 12.2)) < 4.8) || (Math.abs(u + 2518) < 6 && v > 118);
+  const free = (u, v, r) => onLand(u, v) && !inSquare(u, v) && !nearPier(u, v, 3) && !inKonakInfra(u, v) && !solids.some(([a, b, q]) => Math.hypot(a - u, b - v) < r + q);
   for (let i = 0; i < KORDON.base.length; i += 4) {
     const [u, b] = KORDON.base[i], r = KORDON.road[i];
     const rows = [b + 12.6, r - roadW / 2 - 3.2];
@@ -186,7 +189,7 @@ export function buildKordon({ scene, facadeMats, displayMats, flag, box, cyl, pu
     const [u, v] = roadPts[i], [u2, v2] = roadPts[i + 1];
     const yaw = Math.atan2(-(v2 - v), u2 - u), n = Math.hypot(u2 - u, v2 - v), nu = (v2 - v) / n, nv = -(u2 - u) / n;
     const cu = u + nu * (roadW / 2 - 1.3), cv = v + nv * (roadW / 2 - 1.3);
-    if (inSquare(cu, cv) || Math.abs(cu + 2035) < 6) continue;
+    if (inSquare(cu, cv) || Math.abs(cu + 2035) < 6 || Math.abs(cu + 2518) < 9 || Math.abs(cu + 2566) < 7 || Math.abs(cu + 2454) < 7) continue;
     cars.push({ x: AX + cu, z: AZ + cv, yaw, color: colors[i % colors.length] });
     solid(cu, cv, 1.6);
   }
@@ -261,33 +264,16 @@ export function buildKordon({ scene, facadeMats, displayMats, flag, box, cyl, pu
       buildKonakPier({o: oriented(poly), AX, AZ, box, put, textSign, batch, colorOf, roofMat, plain, solids, flag, displayMats});
       continue; // Çarpışma sınırları giriş ve teraslarla birlikte kurulur.
     } else {
-      // Konak Vapur İskelesi: beyaz, cam bantlı modern bina.
-      walls(poly, .1, 1.2, 0xf1efe9);
-      walls(poly, 1.2, 5.6, 0x6f93a3, glass);
-      walls(poly, 5.6, 7.4, 0xf4f2ec);
-      batch(plain).flat(poly.map(W), 7.4, colorOf(0xe9ebec), 6);
-      sign('KONAK', poly, 6.5, 6, 1, '#ffffff', '#1b516b');
+      // Konak Vapur İskelesi, tarihi Bergama Vapuru, T2 Konak İskele Tramvay Durağı ve Yaya Üst Geçidi.
+      buildKonakIskele({
+        scene, poly, ship: KORDON.ship, deckCorners: c, baseV, roadV,
+        box, cyl, put, palm, lamp, bench, textSign, batch, colorOf,
+        stoneMat, grassMat, asphaltMat, plain, glass, flag, lampHeadMat, solids, lowPower
+      });
     }
     solids.push(['poly', poly]);
   }
-  // Bergama Vapuru: Konak İskelesi'nin yanında kütüphaneye dönüştürülmüş eski şehir hattı vapuru.
-  if (KORDON.ship) {
-    const hull = KORDON.ship, o = oriented(hull);
-    walls(hull, -.6, 1.6, 0x1d2328);
-    walls(hull, 1.6, 2.5, 0xf2f2ee);
-    batch(plain).flat(hull.map(W), 2.5, colorOf(0xb9a58a), 3);
-    const shrink = (k) => hull.map(([u, v]) => [o.mid[0] + (u - o.mid[0]) * k, o.mid[1] + (v - o.mid[1]) * k]);
-    const s1 = shrink(.74), s2 = shrink(.45);
-    walls(s1, 2.5, 4.9, 0xf4f4f0); batch(plain).flat(s1.map(W), 4.9, colorOf(0xf0f0ec), 3);
-    windows(s1, [[3.7, 1]], 0x253038, 2.2, 1.2);
-    walls(s2, 4.9, 6.6, 0xf4f4f0); batch(plain).flat(s2.map(W), 6.6, colorOf(0xe8e8e4), 3);
-    cyl(0xe6b422, AX + o.mid[0], 7.7, AZ + o.mid[1], .75, 2.2);
-    cyl(0x1d2328, AX + o.mid[0], 9, AZ + o.mid[1], .78, .5);
-    for (const k of [-1, 1]) {
-      const nu = -o.s * k, nv = o.c * k;
-      textSign('BERGAMA', AX + o.mid[0] + nu * (o.wid / 2 + .06), 2.05, AZ + o.mid[1] + nv * (o.wid / 2 + .06), 6, .8, Math.atan2(nu, nv), '#f2f2ee', '#1d2328');
-    }
-  }
+  if (KORDON.ship) solids.push(['poly', KORDON.ship]);
   // İzmir Dalgakıranı (açıkta): taş blok seddi, uçlarda fener.
   for (const bw of KORDON.breakwaters) {
     for (let i = 0; i < bw.length - 1; i++) {
@@ -310,6 +296,8 @@ export function buildKordon({ scene, facadeMats, displayMats, flag, box, cyl, pu
   function canWalk(x, z) {
     const u = x - AX, v = z - AZ;
     if (u > START_U + 1 || u < END_U || v < -420 || v > 400) return false;
+    const ow = konakOverpassWalk(x, z);
+    if (ow !== null) return ow;
     const ok = (onLand(u, v) && (v < walkLimit(u) || inSquare(u, v))) || onDeck(u, v);
     if (!ok) return false;
     if (polySolids.some(p => pip(u, v, p))) return false;
@@ -324,6 +312,8 @@ export function buildKordon({ scene, facadeMats, displayMats, flag, box, cyl, pu
   function height(x, z) {
     const u = x - AX, v = z - AZ;
     if (u > START_U + 1 || u < END_U || v < -420 || v > 700) return null;
+    const oh = konakOverpassHeight(x, z);
+    if (oh !== null) return oh;
     return onDeck(u, v) ? .12 : onLand(u, v) ? .08 : null;
   }
   // Kıyıya en yakın nokta (balık tutma ve midye tezgâhı için).

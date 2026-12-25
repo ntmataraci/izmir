@@ -23,7 +23,10 @@ export function naturalGrass(material){
   material.onBeforeCompile=(s,r)=>{old?.call(material,s,r);s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
     vec2 cg=vMapUv*4.;
     float cn=sin(cg.x*.31+sin(cg.y*.23)*1.7)*sin(cg.y*.27+sin(cg.x*.19)*1.9)*.5+sin(cg.x*.93+cg.y*.41+sin(cg.y*.77)*1.3)*.28+sin(cg.y*1.71-cg.x*1.13)*.14;
-    diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.86,.95,.86),diffuseColor.rgb*vec3(1.17,1.07,.95),smoothstep(-.35,.65,cn));`)};
+    diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.70,.84,.70),diffuseColor.rgb*vec3(.88,.95,.84),smoothstep(-.45,.35,cn));
+    // Seyrek, küçük kuru lekeler
+    float kuru=sin(cg.x*1.31+sin(cg.y*.87)*2.1)*sin(cg.y*1.19+sin(cg.x*1.07)*1.7);
+    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.42,1.14,1.16),smoothstep(.62,.95,kuru)*smoothstep(.0,.5,cn)*.75);`)};
   material.customProgramCacheKey=()=>'dogal-cim';
   return material;
 }
@@ -44,13 +47,14 @@ export function dressSeafront(k){
   const {coast,land,pip,Builder,colorOf,plainMat,put,box,cyl,palm,branches,trunkMat,lampHeadMat,lampSources,bench,roadPaths,samplePath,
     insideBuilding,nearCarRoad,nearRail,blockedSpot,segDist,keepClear,trees,pierPoly,streetFixtures,areas,lowPower}=k;
   const cyc=roadPaths.filter(p=>p.k==='cycleway'),walk=roadPaths.filter(p=>/footway|path|pedestrian|service|steps/.test(p.k));
+  const acik=(x,z)=>k.kiyiYerleri?.acik(x,z,2.5);
   const near=(list,x,z,d)=>list.some(p=>{for(let i=1;i<p.pts.length;i++){const a=p.pts[i-1],b=p.pts[i];if(segDist(x,z,a[0],a[1],b[0],b[1])<p.w/2+d)return true}return false});
   const inPier=(x,z)=>pierPoly&&pip(x,z,pierPoly);
   const stone=new T.MeshStandardMaterial({map:graniteTexture(),vertexColors:true,roughness:.9});
   const slab=new Builder(),paint=new Builder();
 
   // ---- gri taş gezinti ve hissedilebilir şerit: her kıyı parçası kendi doğrultusunda döşenir
-  const W=6.6,tone=colorOf(0xffffff),red=colorOf(0x96706a);
+  const W=6.6,tone=colorOf(0xd9dde2),red=colorOf(0x8e5f59);
   const quad=(b,p,y,col,uv)=>{
     const v=p.map((q,i)=>b.vert(q[0],y,q[1],0,1,0,uv[i][0],uv[i][1],col)),[A,B,C]=p;
     const up=(B[1]-A[1])*(C[0]-A[0])-(B[0]-A[0])*(C[1]-A[1])>0;
@@ -167,5 +171,19 @@ export function dressSeafront(k){
       }
     }
   }
-  return {cali:shrubs+bushes,...count};
+  // ---- Yalı Bulvarı'nın deniz tarafında palmiye sırası (yol ile tramvay arasındaki yeşil şerit)
+  let sira=0;
+  for(const p of roadPaths){
+    if(!/^Yalı/.test(p.n||'')||p.len<14)continue;
+    for(let s=5;s<p.len-4;s+=lowPower?16:9){
+      samplePath(p,s,t);let sx=-t.dz,sz=t.dx;if(k.coastDist(t.x+sx*5,t.z+sz*5)>k.coastDist(t.x-sx*5,t.z-sz*5)){sx=-sx;sz=-sz}
+      for(const o of [1.7,2.6,3.8,5.2]){
+        const x=t.x+sx*(p.w/2+o),z=t.z+sz*(p.w/2+o);
+        if(Math.hypot(x,z)>1250||!pip(x,z,land)||nearCarRoad(x,z,1.1)||nearRail(x,z,1.9)||insideBuilding(x,z,1.2)||blockedSpot(x,z)||near(cyc,x,z,.7)||near(walk,x,z,.6)||keepClear.some(([a,b])=>Math.hypot(a-x,b-z)<5)||
+          planted.some(([a,b])=>Math.hypot(a-x,b-z)<5.5)||streetFixtures.some(([a,b,r])=>Math.hypot(a-x,b-z)<r+1.2))continue;
+        palm(x,z,8+h01(s*1.9+x)*3.2,0,true);planted.push([x,z]);sira++;break;
+      }
+    }
+  }
+  return {cali:shrubs+bushes,palmiyeSirasi:sira,...count};
 }

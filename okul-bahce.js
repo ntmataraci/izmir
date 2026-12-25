@@ -1,3 +1,4 @@
+import {leafBall} from './sahil-bahce.js';
 import * as T from './vendor/three.module.min.js';
 import {ulvi,schoolLocal,schoolYaw} from './ulvi-plan.js';
 import {contactShadows} from './yayalar.js';
@@ -8,7 +9,7 @@ export function buildSchoolYard({scene,put,branches,lowPower}){
   const stone=0xa59e90,sand=0xe7d6ba,dark=0x28292a,terracotta=0xb05c45,gold=0xc8954c,white=0xe9e7dc;
   const batches={},obstacles=[],diners=[];
   const shapes={box:new T.BoxGeometry(),rod:new T.CylinderGeometry(1,1,1,12),ball:new T.SphereGeometry(1,10,7),
-    ring:new T.TorusGeometry(1,.11,6,16),leaf:new T.IcosahedronGeometry(1,1),spike:new T.ConeGeometry(1,1,6)};
+    ring:new T.TorusGeometry(1,.11,6,16),leaf:leafBall(),spike:new T.ConeGeometry(1,1,6)};
   function add(type,tint,u,y,v,w,h,d,a=0,rx=0,rz=0){
     dummy.position.set(u,y,v);dummy.scale.set(w,h,d);dummy.rotation.set(rx,a,rz,'YXZ');dummy.updateMatrix();
     (batches[type]??=[]).push([dummy.matrix.clone(),tint]);

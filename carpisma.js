@@ -107,7 +107,7 @@ export function createCollisions({ scene, world, getPlayer, toast = () => {}, on
     for (let i = 0; i < fleet.length; i++) {
       const c = fleet[i]; if (c.x == null) continue;
       const dx = px - c.x, dz = pz - c.z;
-      if (dx * dx + dz * dz > 16) continue;
+      if (!(dx * dx + dz * dz <= 16)) continue; // NaN konumlu araç da elenir
       const co = Math.cos(c.yaw), si = Math.sin(c.yaw);
       // aracın yerel ekseni: +x burun yönü (cos yaw, -sin yaw), +z yan (sin yaw, cos yaw)
       const lx = dx * co - dz * si, lz = dx * si + dz * co;

@@ -2,7 +2,8 @@
 """Karşıyaka sahilinin batısı: Aksoy -> Girne (Uçan Yunuslar) -> Bostanlı İskelesi ve Barınağı.
 
 Girdi:  tools/bostanli_raw.json  (Overpass, bbox 38.4440,27.0790,38.4720,27.1110)
-Çıktı:  data/bostanli_osm.js
+        tools/bostanli_raw2.json (aynı kutu: dükkânlar, raylar, duraklar, lambalar)
+Çıktı:  tools/bostanli_ara.json → node tools/bostanli_duzenle.mjs → data/bostanli_osm.js
 
 Karşıyaka verisiyle aynı yerel çerçeve (karsiyaka_osm.js): orijin Karşıyaka Vapur İskelesi,
 x doğu, z güney, metre; çarpıtma yok. Mevcut Karşıyaka verisi x = -1061.2'de biter; bu dosya
@@ -12,7 +13,8 @@ import json, math, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, 'bostanli_raw.json')
-OUT = os.path.join(HERE, '..', 'data', 'bostanli_osm.js')
+RAW2 = os.path.join(HERE, 'bostanli_raw2.json')
+OUT = os.path.join(HERE, 'bostanli_ara.json')
 
 LAT0, LON0 = 38.4552409, 27.1201572
 PHI = math.radians(LAT0)
@@ -45,6 +47,7 @@ def pip(x, z, poly):
 
 
 E = json.load(open(RAW, encoding='utf8'))['elements']
+E2 = json.load(open(RAW2, encoding='utf8'))['elements']
 ways = [e for e in E if e['type'] == 'way' and 'geometry' in e]
 nodes = [e for e in E if e['type'] == 'node']
 tags = lambda e: e.get('tags', {})
@@ -77,6 +80,11 @@ print('kıyı', len(chain), 'nokta; batı ucu', r1(coast[0]), 'doğu ucu', r1(co
 land = coast + [(coast[-1][0], -6000.0), (FAR_W, -6000.0)]
 
 # ---------------------------------------------------------------- binalar (Karşıyaka verisinin batısı)
+# Sınır çizgisinin üstünde kalan binalar: Karşıyaka verisinde yoksa buraya alınır.
+_k = open(os.path.join(HERE, '..', 'data', 'karsiyaka_osm.js'), encoding='utf8').read()
+KM = []
+for _b in json.JSONDecoder().raw_decode(_k[_k.index('{'):])[0]['buildings']:
+    _p = _b['p']; KM.append((sum(_p[0::2]) * 2 / len(_p), sum(_p[1::2]) * 2 / len(_p)))
 buildings = []
 for w in ways:
     t = tags(w)
@@ -85,7 +93,7 @@ for w in ways:
     if g[0] == g[-1]: g = g[:-1]
     if len(g) < 3: continue
     cx = sum(p[0] for p in g) / len(g); cz = sum(p[1] for p in g) / len(g)
-    if max(p[0] for p in g) > X0 - 1 or not pip(cx, cz, land): continue
+    if max(p[0] for p in g) > X0 - 1 and (cx > X0 + 9 or min(p[0] for p in g) > X0 or any(math.dist((cx, cz), q) < 4 for q in KM)) or not pip(cx, cz, land): continue
     if area(g) < 0: g = g[::-1]
     A = abs(area(g))
     if A < 15: continue
@@ -104,24 +112,69 @@ for w in ways:
     buildings.append(b)
 
 # ---------------------------------------------------------------- yollar, alanlar, su yolları
-WIDTH = {'motorway': 16, 'trunk': 14, 'primary': 12, 'primary_link': 7, 'secondary': 10, 'secondary_link': 6,
-         'tertiary': 8, 'tertiary_link': 6, 'residential': 6, 'unclassified': 6, 'living_street': 4.5,
-         'pedestrian': 5, 'service': 3.5, 'footway': 2.4, 'path': 2, 'cycleway': 2.2, 'steps': 2.6}
+# Genişlikler Karşıyaka verisiyle (osm_hazirla.py) aynı.
+WIDTH = {'motorway': 16, 'trunk': 15, 'primary': 15, 'primary_link': 8, 'secondary': 12, 'secondary_link': 7,
+         'tertiary': 10, 'tertiary_link': 7, 'residential': 7.5, 'unclassified': 8, 'living_street': 6,
+         'pedestrian': 9, 'service': 4.5, 'footway': 3, 'path': 2.2, 'cycleway': 2.5, 'steps': 3}
+
+
+def cut(g):
+    """Çizgiyi X0 sınırında keser; kesişim noktası eklenir ki yol Karşıyaka verisine tam değsin."""
+    runs, run = [], []
+    for a, b in zip(g, g[1:]):
+        if a[0] <= X0 and not run: run = [a]
+        if (a[0] <= X0) != (b[0] <= X0):
+            t = (X0 - a[0]) / (b[0] - a[0]); m = (X0, a[1] + (b[1] - a[1]) * t)
+            if a[0] <= X0: run.append(m); runs.append(run); run = []
+            else: run = [m, b]
+        elif b[0] <= X0: run.append(b)
+    if len(run) > 1: runs.append(run)
+    return [r for r in runs if len(r) > 1]
+
+
+# Su üstünden geçen parçalar da korunur: köprüler kesilmez (yürünebilirlik bostanli.js'te).
 roads = []
 for w in ways:
     t = tags(w); k = t.get('highway')
     if k not in WIDTH or t.get('area') == 'yes': continue
     if k == 'service' and t.get('service') in ('parking_aisle', 'driveway'): continue
-    run = []
-    def flush():
-        if len(run) >= 2:
-            r = {'k': k, 'p': [r1(p) for p in run]}
-            if t.get('name'): r['n'] = t['name']
-            roads.append(r)
-    for p in geom(w):
-        if p[0] < X0 + 2 and pip(p[0], p[1], land): run.append(p)
-        else: flush(); run = []
-    flush()
+    for run in cut(geom(w)):
+        if not any(pip(p[0], p[1], land) for p in run) and 'bridge' not in t: continue
+        r = {'k': k, 'w': WIDTH[k], 'p': [r1(p) for p in run]}
+        if t.get('name'): r['n'] = t['name']
+        if t.get('oneway') == 'yes' or t.get('junction') == 'roundabout':
+            r['o'] = 1
+            if k in ('trunk', 'primary', 'secondary'): r['w'] = 8.4 if k != 'secondary' else 7.4
+        if t.get('bridge'): r['b'] = 1
+        roads.append(r)
+
+rails = []
+for w in E2:
+    if w['type'] != 'way' or tags(w).get('railway') not in ('rail', 'tram') or tags(w).get('tunnel') == 'yes': continue
+    for run in cut(geom(w)): rails.append({'k': tags(w)['railway'], 'n': tags(w).get('name', ''), 'p': [r1(p) for p in run]})
+platforms = [[r1(p) for p in geom(w)] for w in E2 if w['type'] == 'way' and tags(w).get('railway') == 'platform']
+
+
+def spots(pred, name=False):
+    out = []
+    for n in E2:
+        if n['type'] != 'node' or not pred(tags(n)): continue
+        x, z = xy(n['lat'], n['lon'])
+        if x < X0 and z > NORTH and pip(x, z, land): out.append(r1((x, z)) + ([tags(n).get('name', '')] if name else []))
+    return out
+
+
+pois = []
+for n in E2:
+    t = tags(n)
+    if n['type'] != 'node' or not t.get('name') or not (t.get('shop') or t.get('office') or t.get('amenity') in (
+            'cafe', 'restaurant', 'fast_food', 'pharmacy', 'bank', 'bar', 'pub', 'ice_cream', 'dentist', 'post_office', 'clinic')): continue
+    x, z = xy(n['lat'], n['lon'])
+    if x < X0 and pip(x, z, land): pois.append({'x': round(x, 1), 'z': round(z, 1), 't': t['name'], 'c': t.get('shop') or t.get('amenity') or 'office'})
+points = {'lamps': spots(lambda t: t.get('highway') == 'street_lamp'), 'stops': spots(lambda t: t.get('highway') == 'bus_stop', True),
+          'signals': spots(lambda t: t.get('highway') == 'traffic_signals'), 'crossings': spots(lambda t: t.get('highway') == 'crossing'),
+          'tramStops': spots(lambda t: t.get('railway') == 'tram_stop', True), 'stations': spots(lambda t: t.get('railway') == 'station', True),
+          'taxis': spots(lambda t: t.get('amenity') == 'taxi', True), 'bikes': spots(lambda t: t.get('amenity') == 'bicycle_rental', True)}
 
 areas = []
 for w in ways:
@@ -177,9 +230,9 @@ trees = [r1(xy(n['lat'], n['lon'])) for n in nodes if tags(n).get('natural') == 
 trees = [t for t in trees if t[0] < X0 and pip(t[0], t[1], land)]
 
 out = {'x0': X0, 'north': NORTH, 'coast': [r1(p) for p in coast], 'buildings': buildings, 'roads': roads,
-       'areas': areas, 'water': water, 'trees': trees, 'marks': marks}
+       'areas': areas, 'water': water, 'trees': trees, 'marks': marks, 'rails': rails, 'platforms': platforms, 'pois': pois, 'points': points}
 with open(OUT, 'w', encoding='utf8') as f:
-    f.write('// tools/bostanli_hazirla.py çıktısı. Veri © OpenStreetMap katkıcıları (ODbL).\n')
-    f.write('export const BOSTANLI=' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + ';\n')
+    json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
+print('ray', len(rails), 'dükkân', len(pois), {k: len(v) for k, v in points.items()})
 print('binalar', len(buildings), 'yollar', len(roads), 'alanlar', len(areas), 'su', len(water), 'ağaç', len(trees),
       'boyut %.0f KB' % (os.path.getsize(OUT) / 1024))

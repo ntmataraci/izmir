@@ -1,4 +1,4 @@
-import * as T from './vendor/three.module.min.js';
+﻿import * as T from './vendor/three.module.min.js';
 import { wallet, tl } from './cuzdan.js';
 import { sfx } from './ses.js';
 
@@ -147,10 +147,15 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
     dir.normalize();
     const boat=getBoat(),reach=boat?.reach??.35;
     base.set(p.x+dir.x*reach,boat?.reach ? .29 : world.heightAt(p.x,p.z)+.02,p.z+dir.z*reach);
+    fork.visible=!boat?.canoe;
+    if(boat?.canoe){
+      base.y=-.13;base.x-=dir.z*.32;base.z+=dir.x*.32;
+    }
     rod.position.copy(base); rod.visible = true;
     rod.rotation.set(0, 0, 0);
     // Olta yere çapraz dayalı: kabzası yerde, gövde 32° ile denize uzanır, çatal ortadan destekler.
-    const rodDir = dir.clone().multiplyScalar(Math.cos(.56)).addScaledVector(up, Math.sin(.56)).normalize();
+    const angle=boat?.canoe ? .29 : .56;
+    const rodDir = dir.clone().multiplyScalar(Math.cos(angle)).addScaledVector(up, Math.sin(angle)).normalize();
     pole.quaternion.setFromUnitVectors(up, rodDir);
     fork.position.copy(dir).multiplyScalar(.7 / Math.tan(.56));
     tip.copy(base).addScaledVector(rodDir, ROD);
@@ -169,7 +174,7 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
         target.set(x, -.55, z); from.copy(tip);
         state = 'cast'; castT = 0; bobber.visible = line.visible = true;
         sfx.cast();
-        timer = quick ? 2.5 : 7 + Math.random() * 16;
+        timer = quick ? 2.5 : boat?.canoe ? 3 + Math.random()*5 : 7 + Math.random() * 16;
         return;
       }
     }
@@ -185,11 +190,13 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
     state = 'none'; rod.visible = bobber.visible = line.visible = false; alarm.hidden = true;
     if (msg) toast(msg);
   }
-  function reelIn() { state = 'slack'; bobber.visible = line.visible = false; alarm.hidden = true; }
+  function reelIn() { if(getBoat()?.canoe){ collect(); return; } state = 'slack'; bobber.visible = line.visible = false; alarm.hidden = true; }
 
   // ---- yakalama oyunu
+  const graceSeconds = 1.5;
   const F = { pos: .5, vel: 0, goal: .5, goalT: 0, zone: .2, zoneV: 0, progress: .3, strain: 0, hold: false, result: null, resultT: 0, face: 1, reelT: 0 };
   function startFight() {
+    F.grace = graceSeconds;
     Object.assign(F, { pos: .5, vel: 0, goal: .4, goalT: 0, zone: .1, zoneV: 0, progress: .3, strain: 0, hold: false, result: null, resultT: 0 });
     state = 'fight'; alarm.hidden = true; game.hidden = false;
     title.textContent = 'Balık oltada!';
@@ -273,8 +280,13 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
       F.reelT -= dt * rate;
       if (F.reelT <= 0) { F.reelT = Math.max(0, F.reelT + 1); F.hold ? sfx.reel(.5 + F.strain * .45, 1 + F.strain * .4) : sfx.reel(.35, .78); }
     }
-    F.progress += (inside ? f.gain : -f.loss) * dt;
-    F.strain = Math.max(0, F.strain + (F.hold && !inside ? f.strain * (gear.line ? .65 : 1) : -.3) * dt);
+    // İlk anda oyuncu kontrollere alışırken yalnızca kazanımlar işlesin.
+    const penaltyTime = Math.max(0, dt - F.grace);
+    F.grace = Math.max(0, F.grace - dt);
+    F.progress += inside ? f.gain * dt : -f.loss * .65 * penaltyTime;
+    F.strain = Math.max(0, F.strain + (F.hold && !inside
+      ? f.strain * .75 * (gear.line ? .65 : 1) * penaltyTime
+      : -.3 * dt));
     if (F.progress >= 1) endFight('caught');
     else if (F.strain >= 1) endFight('snap');
     else if (F.progress <= 0) endFight('lost');
@@ -426,3 +438,4 @@ export function createFishing({ getBoat=()=>null, scene, camera, world, getPlaye
     _test: { F, startFight: () => startFight(), forceBite: () => { timer = 0; } }
   };
 }
+

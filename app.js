@@ -1,3 +1,4 @@
+import {createCanoe} from './kano.js';
 import {createSailing} from './kayik-seyir.js';
 import {boatShop} from './kayik-satis.js';
 import {createRockMusic} from './bar-muzigi.js';
@@ -21,6 +22,7 @@ import {createPerf} from './performans.js';
 import {createChunks} from './parcalar.js';
 import {createFurniture} from './esyalar.js';
 import {createPlayerAvatar} from './oyuncu-karakter.js';
+import {createCoklu} from './coklu.js';
 import {createCollisions} from './carpisma.js';
 import {createGoogleMapController,streetViewUrl,googleMapsUrl} from './googlemap.js';
 import {createInteraction} from './etkilesim.js';
@@ -55,7 +57,7 @@ const updateRock=createRockMusic($('rock-toggle'));
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const coarse=matchMedia('(pointer: coarse)').matches;
 const keys=new Set();
-let world,renderer,camera,characters=null,gmap=null,visuals=null,rentals=null,avatar=null,collide=null,profile=null,phone=null;
+let world,renderer,camera,characters=null,gmap=null,visuals=null,rentals=null,avatar=null,collide=null,profile=null,phone=null,coklu=null;
 let visited=new Set();
 let perf=null,chunks=null,esya=null,evim=null,radar=null,balloon=null,sailing=null,shop=null,transit=null,lens=null,inter=null,fishing=null,hoops=null,karTopu=null,shine=null,walletUI=null,stall=null,lift=null,taxi=null,events=null,eventStage=null,pets=null,kidsMatch=null,bookNotes=null,culture=null,photoMode=null;
 const updateSong=createStreetSong($('dario-toggle'),(...a)=>toast(...a));
@@ -126,6 +128,9 @@ try{
   profile=createProfile({toast});
   visited=profile.visited;
   setup();
+  const beach=STOPS.find(s=>s.id==='sahil');
+  const canoe=createCanoe(world,beach.position);
+  if(canoe)world.boats.push(canoe);
   sailing=createSailing({world,player,camera,getFishing:()=>fishing,toast,reducedMotion,
     release:()=>releaseInput(),restore:(a,p)=>{yaw=a;pitch=p}});
   shop=boatShop({board:b=>{sailing.board(b,yaw,pitch);if(!ambience)toggleSound(false)},boats:world.boats,player,getYaw:()=>yaw,
@@ -188,7 +193,7 @@ try{
     isActive:()=>!sailing?.active&&mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!stall?.busy&&!hoops?.busy&&!balloon?.busy&&!shine?.busy&&!inter?.seat&&!rentals?.riding&&!phone?.busy&&!photoMode?.busy&&(!fishing||fishing.state==='none')&&!document.querySelector('dialog[open]')});
   // Kıyıda balık tutma (O: olta at). Boşluk tuşunu satıcılardan önce dinler.
   fishing=createFishing({getBoat:()=>sailing.tackle,scene:world.scene,camera,world,getPlayer:()=>player,toast,quick:new URLSearchParams(location.search).get('balik')==='hizli',
-    onCatch:(kind,deep)=>profile.recordFish(kind,deep),
+    onCatch:(kind,deep)=>{sailing.recordCatch();profile.recordFish(kind,deep)},
     isNight:()=>world.getTimeInfo().period==='gece',
     isActive:()=>mode==='walk'&&!tour&&!lift?.busy&&!taxi?.busy&&!transit?.busy&&!stall?.busy&&!phone?.busy&&!photoMode?.busy&&!document.querySelector('dialog[open]')});
   // Barmen, dönerci ve fırıncılarla konuşma; masaya ve banka oturma.
@@ -209,7 +214,8 @@ try{
   taxi=createTaxi({stops:STOPS,getPlayer:()=>player,toast,release:releaseInput,go:i=>gotoStop(i),
     isActive:()=>free()&&!lift?.busy,
     spots:[{name:'Tarihi Asansör',sub:'Karataş · Dario Moreno Sokağı',stop:27},{name:'Karşıyaka İskelesi',sub:'Vapur · Çarşı',stop:0},
-      {name:'Alsancak İskelesi',sub:'Vapur · Kordon',stop:21},{name:'Konak İskelesi',sub:'Vapur · Konak Pier',stop:26},
+      {name:'Alsancak İskelesi',sub:'Vapur · Kordon',stop:21},{name:'Konak İskelesi',sub:'Vapur · Tramvay · Üst Geçit',stop:26},
+      {name:'Konak Meydanı · Saat Kulesi',sub:'Yalı Camii · Hükûmet Konağı · Kemeraltı',stop:STOPS.findIndex(s=>s.id==='konak-meydani')},
       {name:'Bostanlı İskelesi',sub:'Vapur · Barınak · Uçan Yunuslar',stop:31}]});
   // Kiralık bisiklet ve scooter istasyonları (10 ₺ / kullanım)
   rentals=createRentals({scene:world.scene,world,stops:STOPS,getPlayer:()=>player,toast,isActive:()=>free()&&!lift?.busy&&!taxi?.busy,thirdPerson:()=>!!avatar?.thirdPerson,setYaw:v=>{yaw=v}});
@@ -221,7 +227,7 @@ try{
   radar=createRadar({osm:world.osm,getPlayer:()=>player,getYaw:()=>yaw,
     isVisible:()=>mode==='walk'&&!tour&&!sailing?.active&&!transit?.busy&&!balloon?.busy&&!lift?.busy&&app.classList.contains('menu-closed'),
     blips:()=>[...STOPS.map((s,i)=>({x:s.position[0],z:s.position[2],color:visited.has(i)?'#6e9158':'#2f5a47',label:String(i+1)})),
-      {x:balloon.pos.x,z:balloon.pos.z,color:'#c0283a',label:'🎈',edge:true}]});
+      {x:balloon.pos.x,z:balloon.pos.z,color:'#c0283a',label:'🎈',edge:true},...(rentals?.stations||[]).map(s=>({x:s.x,z:s.z,color:'#1f8a70',label:'🛵'})),...(coklu?.noktalar()||[])]});
   // 1705 Sk. No. 26: girilebilen apartman, son kat sağdaki daire oyuncunun evi (ev.js)
   evim=createHome({scene:world.scene,world,toast,
     furnitureCount:()=>esya?.placed?.length||0,
@@ -275,6 +281,7 @@ try{
       mussel:()=>{const s=world.shore?.(player.x,player.z);if(!s||s.d>22){gotoStop(Math.max(0,STOPS.findIndex(x=>x.id==='sahil')));toast('Sahile geldin · midye tezgâhını burada kurabilirsin (M).')}stall?.open()},
       home:()=>evim?.teleport&&(()=>{if(free()&&!lift?.busy&&!taxi?.busy&&!balloon?.busy){gotoStop(Math.max(0,STOPS.findIndex(s=>s.id==='1705')));evim.teleport(player,'ev',EYE);yaw=-1.6567;pitch=0;keys.clear();}})(),
       furniture:()=>esya?.open(),
+      coklu:()=>coklu?.ac(),
       character:()=>avatar?.open(),
       toggleView:()=>avatar?.toggleView(),
       isThirdPerson:()=>!!avatar?.thirdPerson,
@@ -296,9 +303,22 @@ try{
       setWeather:(s,w)=>{const r=world.setWeather(s,w);$('weather-label').textContent=r.seasonName+' · '+r.weatherName;document.querySelectorAll('.weather-chips:not([data-group="isik"]) button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(b.parentElement.dataset.group==='mevsim'?r.season:r.weather))));app.dataset.hava=r.weather;seaRough=r.rough;ambience?.setWind(r.rough)}
     }
   });
+  // Çok oyunculu (coklu.js): sahne içi bilgi ve arkadaşın yanına gitme
+  coklu=createCoklu({scene:world.scene,camera,toast,birak:releaseInput,serbest:free,
+    gorunsun:()=>mode==='walk'&&!tour&&!transit?.busy&&app.classList.contains('menu-closed'),
+    benim:()=>({x:player.x,y:player.y-(inter?.seat?1.17:EYE),z:player.z,yon:rentals?.riding?yaw+Math.PI:avatar?.thirdPerson?avatar.yon:yaw+Math.PI,arac:rentals?.kind||null,
+      gorunur:mode==='walk'&&!sailing?.active&&!transit?.busy&&!taxi?.busy,forma:profile?.outfit?.jersey||null,karakter:avatar?.chosen}),
+    ortam:{al:()=>({isik:lightIndex,mevsim:document.querySelector('.weather-chips[data-group="mevsim"] button[aria-pressed="true"]')?.dataset.v||'bahar',hava:app.dataset.hava||'acik'}),
+      uygula:o=>{if(o.isik!==lightIndex)phone.actions.setLight(o.isik);phone.actions.setWeather(o.mevsim,o.hava)}},
+    git:(x,y,z)=>{
+      if(!free()||lift?.busy||taxi?.busy||balloon?.busy||events?.busy||rentals?.mounting)return false;
+      for(const r of [1.6,2.4,3.4])for(let i=0;i<8;i++){const a=i*Math.PI/4,px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;if(!world.canWalk(px,pz))continue;
+        gotoStop(closestStop(px,pz).index);player.set(px,world.heightAt(px,pz)+EYE,pz);yaw=Math.atan2(px-x,pz-z);pitch=0;return true}
+      return false}});
+  if(coklu.davet)setTimeout(()=>coklu.ac(),1200);
   renderer.setAnimationLoop(animate);
   loadCharacters(world).then(c=>{characters=c}).catch(err=>console.warn('Karakterler yüklenemedi:',err));
-  window.__tourDebug={lens:()=>lens,stage:()=>eventStage,events:()=>events,getState:()=>({mode,currentStop,position:player.toArray(),glance,yaw,pitch,visited:[...visited],tour:tour?{segment:tour.segment,paused:tour.paused}:null,stats:world.stats,orbit:{theta:orbit.theta,phi:orbit.phi,radius:orbit.radius,target:orbit.target.toArray()}}),canWalk:(x,z)=>world.canWalk(x,z),gotoStop:i=>gotoStop(i),setOrbit:o=>{Object.assign(orbit,{theta:o.theta??orbit.theta,phi:o.phi??orbit.phi,radius:o.radius??orbit.radius});if(o.target)orbit.target.fromArray(o.target)},setLight:i=>{lightIndex=i;world.setLighting(i)},look:(y,p)=>{yaw=y;pitch=p},place:(x,z)=>{player.x=x;player.z=z},visuals:()=>visuals?.stats,balloon:()=>balloon&&{...balloon.state,busy:balloon.busy},balloonGame:()=>balloon,home:()=>evim?.state,homeGo:k=>{evim.teleport(player,k,EYE);return evim.state},homeWalk:(du,dv,n)=>evim.walkLocal(player,du,dv,n,EYE),esya:()=>esya,kids:()=>world.kids?.state,mods:()=>({radar,evim,esya,balloon,rentals,avatar,collide,visuals,world,renderer}),radar:()=>radar&&{zoom:radar.zoom,tiles:radar.tiles},rentals:()=>rentals&&{riding:rentals.riding,kind:rentals.kind,stations:rentals.stations,near:rentals.vehicles.map(v=>[v.kind,+v.x.toFixed(1),+v.z.toFixed(1)]).slice(0,8)},rent:()=>rentals?.toggle(),avatar:()=>avatar?.state,pickAvatar:id=>avatar?.open(),world:()=>world,karakterler:()=>characters,karTopu:()=>karTopu,collide:()=>collide,shops:()=>world.interactions.spots.filter(s=>s.kind.startsWith('dukkan-')).map(s=>({title:s.title,x:s.x,z:s.z,nx:s.npc.x,nz:s.npc.z})),olay:id=>events?.force(id),teklif:id=>events?.offer(id)};
+  window.__tourDebug={coklu:()=>coklu,lens:()=>lens,stage:()=>eventStage,events:()=>events,getState:()=>({mode,currentStop,position:player.toArray(),glance,yaw,pitch,visited:[...visited],tour:tour?{segment:tour.segment,paused:tour.paused}:null,stats:world.stats,orbit:{theta:orbit.theta,phi:orbit.phi,radius:orbit.radius,target:orbit.target.toArray()}}),canWalk:(x,z)=>world.canWalk(x,z),gotoStop:i=>gotoStop(i),setOrbit:o=>{Object.assign(orbit,{theta:o.theta??orbit.theta,phi:o.phi??orbit.phi,radius:o.radius??orbit.radius});if(o.target)orbit.target.fromArray(o.target)},setLight:i=>{lightIndex=i;world.setLighting(i)},look:(y,p)=>{yaw=y;pitch=p},place:(x,z)=>{player.x=x;player.z=z},visuals:()=>visuals?.stats,balloon:()=>balloon&&{...balloon.state,busy:balloon.busy},balloonGame:()=>balloon,home:()=>evim?.state,homeGo:k=>{evim.teleport(player,k,EYE);return evim.state},homeWalk:(du,dv,n)=>evim.walkLocal(player,du,dv,n,EYE),esya:()=>esya,kids:()=>world.kids?.state,mods:()=>({radar,evim,esya,balloon,rentals,avatar,collide,visuals,world,renderer}),radar:()=>radar&&{zoom:radar.zoom,tiles:radar.tiles},rentals:()=>rentals&&{riding:rentals.riding,kind:rentals.kind,stations:rentals.stations,hepsi:rentals.vehicles,near:rentals.vehicles.map(v=>[v.kind,+v.x.toFixed(1),+v.z.toFixed(1)]).slice(0,8)},rent:()=>rentals?.toggle(),avatar:()=>avatar?.state,pickAvatar:id=>avatar?.open(),world:()=>world,karakterler:()=>characters,karTopu:()=>karTopu,collide:()=>collide,shops:()=>world.interactions.spots.filter(s=>s.kind.startsWith('dukkan-')).map(s=>({title:s.title,x:s.x,z:s.z,nx:s.npc.x,nz:s.npc.z})),olay:id=>events?.force(id),teklif:id=>events?.offer(id)};
 }catch(error){showError(error)}
 
 function setWalkMenu(open){
@@ -583,6 +603,7 @@ function setupInput(){
   document.addEventListener('keyup',e=>keys.delete(e.code));
   window.addEventListener('blur',()=>{keys.clear();pointer=null;resetJoystick();container.classList.remove('dragging')});
   container.addEventListener('contextmenu',e=>e.preventDefault());
+  container.addEventListener('dblclick',()=>sailing?.centerLook());
   container.addEventListener('pointerdown',e=>{
     if((e.button!==0&&e.button!==2)||pointer)return;
     resumeWalk();
@@ -591,6 +612,7 @@ function setupInput(){
   container.addEventListener('pointermove',e=>{
     if(!pointer||e.pointerId!==pointer.id)return;
     const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.x=e.clientX;pointer.y=e.clientY;
+    if(sailing?.lookAround(dx,dy))return;
     if(mode==='overview'&&pointer.pan){
       // Kuş bakışında haritayı kaydır (sağ tık veya Shift + sürükle)
       const k=orbit.radius*.0018,sx=Math.cos(orbit.theta),sz=-Math.sin(orbit.theta),fx=-Math.sin(orbit.theta),fz=-Math.cos(orbit.theta);
@@ -724,7 +746,7 @@ function updateCamera(dt){
     }
   }
   camera.updateMatrixWorld();
-  const direction=mode==='overview'?orbit.theta:yaw+glance;
+  const direction=mode==='overview'?orbit.theta:yaw+glance+(sailing?.lookOffset??0);
   $('compass-needle').style.transform=`rotate(${-direction*180/Math.PI}deg)`;
 }
 
@@ -847,6 +869,7 @@ function animate(now){
   }
   chunks?.update(camera);visuals?.update(now);perf?.update();
   avatar?.update(Math.min(.05,dt||.016),{walking:mode==='walk'&&!transit?.busy&&!sailing?.active,firstOnly:firstOnly(),rider:rentals?.rider,canPick:!tour&&!events?.busy});
+  coklu?.update(Math.min(.05,dt||.016));
   const near=mode==='overview'?4:.2;
   if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
   // Kuş bakışında şehir 1,5 km uzaktan görülür: sis yalnız bu karede inceltilir.

@@ -1,13 +1,19 @@
 import {boatyard} from './kayik.js';
 import * as T from './vendor/three.module.min.js';
 import {BOSTANLI as B} from './data/bostanli_osm.js';
+import {yolSorgu,buildRoads,sehirAkisi,tiles} from './bostanli-yol.js';
+import {buildFacades} from './bostanli-cephe.js';
+import {buildDogu} from './bostanli-dogu.js';
+import {buildBati} from './bostanli-bati.js';
 
 // Karşıyaka sahilinin batısı: Aksoy'dan Girne'ye (Uçan Yunuslar) ve Bostanlı İskelesi ile Barınağı'na.
 // Kıyı, binalar, sokaklar ve parklar OSM'den (tools/bostanli_hazirla.py); Karşıyaka ile aynı çerçeve
-// (dünya x doğu, z güney, orijin Karşıyaka İskelesi). İçerideki binalar yalnız görünüm içindir;
-// yürüyüş kıyı şeridinde (sahil parkı, gezinti yolu, iskeleler) serbesttir.
+// (dünya x doğu, z güney, orijin Karşıyaka İskelesi). Bütün mahalle yürünür: sokaklar, parklar, köprüler.
+// Yollar bostanli-yol.js, cepheler bostanli-cephe.js, doğu yarısı bostanli-dogu.js, batı yarısı bostanli-bati.js.
 
 export const X0=B.x0;
+// Harita verisinin bittiği yer (batı ve kuzey); yol kapamaları burada durur.
+export const SINIR={x:-3462,z:-1815};
 const smooth=(e0,e1,x)=>{const t=Math.min(1,Math.max(0,(x-e0)/(e1-e0)));return t*t*(3-2*t)};
 const hash=n=>{const x=Math.sin(n*12.9898+78.233)*43758.5453;return x-Math.floor(x)};
 function pip(x,z,p){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const xi=p[i][0],zi=p[i][1],xj=p[j][0],zj=p[j][1];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)c=!c}return c}
@@ -44,7 +50,7 @@ function nearCoast(x,z,reach=80){
   return best;
 }
 
-export function buildBostanli({scene,Builder,colorOf,put,box,palm,tree,bench,lamp,textSign,mats,lowPower=false}){
+export function buildBostanli({scene,Builder,colorOf,put,box,cyl,palm,tree,bench,lamp,textSign,mats,decor,drawSigns,lampSources,lowPower=false}){
   const {facade,plain,roof,tile,ground:groundMat,paving,asphalt,stone,grass,bike}=mats;
   const white=colorOf(0xffffff);
   const marks=B.marks;
@@ -54,11 +60,12 @@ export function buildBostanli({scene,Builder,colorOf,put,box,palm,tree,bench,lam
 
   // ------------------------------------------------ zemin, rıhtım ve kayalar
   {
-    const g=new Builder();g.flat(ground,0,colorOf(0xf4f1ea),4);g.mesh(groundMat,{cast:false});
+    const g=new Builder();g.flat(ground,0,colorOf(0xd8d3c6),4);g.mesh(groundMat,{cast:false});
     const q=new Builder(),qc=colorOf(0x9b968a);
     for(let i=0;i<WEST.length-1;i++){const [ax,az]=WEST[i],[bx,bz]=WEST[i+1];q.wall(ax,az,bx,bz,-2.2,.08,0,Math.hypot(bx-ax,bz-az)/4,0,.5,qc)}
     q.ribbon(WEST.filter(p=>p[0]>-4400),1.35,.11,colorOf(0xd6cfc0),4,4,-.35);q.mesh(stone,{cast:false});
   }
+  const soru=yolSorgu(B,onBostanliLand);
   const harbourZones=[];
   if(marks.marina){let x=0,z=0;for(const p of marks.marina){x+=p[0];z+=p[1]}harbourZones.push([x/marks.marina.length,z/marks.marina.length,190])}
   if(marks.ferry){let x=0,z=0;for(const p of marks.ferry){x+=p[0];z+=p[1]}harbourZones.push([x/marks.ferry.length,z/marks.ferry.length,95])}
@@ -78,67 +85,52 @@ export function buildBostanli({scene,Builder,colorOf,put,box,palm,tree,bench,lam
   }
 
   // ------------------------------------------------ parklar, meydanlar, dere
-  const ab={green:new Builder(),pitch:new Builder(),square:new Builder()};
+  const ab={green:tiles(Builder),pitch:tiles(Builder),square:tiles(Builder)};
   for(const a of B.areas){
     const p=area(a.p)>0?a.p:a.p.slice().reverse();
     ab[a.k].flat(p,a.k==='green'?.035:a.k==='pitch'?.04:.03,a.k==='pitch'?colorOf(0x7fae68):a.k==='square'?colorOf(0xe2dccf):white,4);
   }
   ab.green.mesh(grass,{cast:false});ab.pitch.mesh(grass,{cast:false});ab.square.mesh(paving,{cast:false});
-  {
-    const wb=new Builder();
-    for(const w of B.water){wb.ribbon(w.p,w.w,.02,colorOf(0x41707c),6);wb.ribbon(w.p,w.w+1.6,.015,colorOf(0x8d8a80),6)}
-    wb.mesh(plain,{cast:false});
-  }
-
-  // ------------------------------------------------ sokaklar
-  {
-    const car=new Builder(),foot=new Builder(),cyc=new Builder();
-    const order={footway:0,path:0,steps:0,cycleway:1,service:2,pedestrian:3,living_street:3,residential:4,unclassified:4,tertiary:5,tertiary_link:5,secondary:6,secondary_link:6,primary:7,primary_link:7,trunk:8,motorway:9};
-    const W={motorway:16,trunk:14,primary:12,primary_link:7,secondary:10,secondary_link:6,tertiary:8,tertiary_link:6,residential:6,unclassified:6,living_street:4.5,pedestrian:5,service:3.5,footway:2.4,path:2,cycleway:2.2,steps:2.6};
-    for(const r of [...B.roads].sort((a,b)=>(order[a.k]??0)-(order[b.k]??0))){
-      const y=.045+(order[r.k]??0)*.003,w=W[r.k]||4;
-      if(r.k==='cycleway')cyc.ribbon(r.p,w,y,white,4,w);
-      else if(['footway','path','steps','pedestrian'].includes(r.k))foot.ribbon(r.p,w,y,colorOf(0xe3dccd),4,4);
-      else car.ribbon(r.p,w,y,colorOf(0xd8d8d8),8);
-    }
-    car.mesh(asphalt,{cast:false});foot.mesh(paving,{cast:false});cyc.mesh(bike||paving,{cast:false});
-  }
-
-  // ------------------------------------------------ binalar (yalnız görünüm; içeri girilmez)
-  const facB=facade.map(()=>new Builder()),plainB=new Builder(),roofB=new Builder(),tileB=new Builder(),glassB=new Builder();
-  const PAL=[0xf1ece1,0xe9dfcc,0xf3e6c8,0xdcd2c0,0xeadbc0,0xd9cbb4,0xf0e8dc,0xe4d2b0,0xcfd6d6,0xe8d6c8];
+  // ------------------------------------------------ binalar: önce hepsi engel olarak kaydedilir
+  const plainB=tiles(Builder),roofB=tiles(Builder),glassB=new Builder();
+  const ozel=b=>b.t==='mosque'||b.t==='ferry'||b.t==='kiosk',evler=B.buildings.filter(b=>!ozel(b));
   const blocks=[],bcell=new Map(),BC=24;
-  for(const [bi,b] of B.buildings.entries()){
-    let poly=b.p;
-    const cx=poly.reduce((s,p)=>s+p[0],0)/poly.length,cz=poly.reduce((s,p)=>s+p[1],0)/poly.length;
-    const coastD=nearCoast(cx,cz,120)[0];
-    if(lowPower&&coastD>400&&hash(bi)<.4)continue;
-    if(area(poly)>0)poly=poly.slice().reverse();
-    const A=Math.abs(area(poly)),r1=hash(bi*1.7+3),r2=hash(bi*3.1+9),r3=hash(bi*.37+17);
-    const mosque=b.t==='mosque',ferry=b.t==='ferry',kiosk=b.t==='kiosk';
-    let levels=b.l??(A<50?1+Math.floor(r1*2):A<140?3+Math.floor(r1*3):A<500?5+Math.floor(r1*3):5+Math.floor(r1*5));
-    if(mosque)levels=2;if(ferry)levels=2;if(kiosk)levels=1;
-    const top=levels*3.05,floors=levels;
-    const style=r3<.45?0:r3<.8?2:r3<.93?1:3,col=colorOf(ferry?0xf4f6f6:mosque?0xece6da:PAL[Math.floor(r2*PAL.length)]);
-    const rowOff=Math.floor(r1*4),colOff=Math.floor(r2*4);
-    const pitched=!mosque&&!ferry&&levels<=2&&A<220&&r2<.6;
+  for(const b of [...evler,...B.buildings.filter(ozel)]){
+    const poly=b.p,id=blocks.push(poly)-1;
+    let bx0=Infinity,bz0=Infinity,bx1=-Infinity,bz1=-Infinity;
+    for(const [x,z] of poly){bx0=Math.min(bx0,x);bz0=Math.min(bz0,z);bx1=Math.max(bx1,x);bz1=Math.max(bz1,z)}
+    // 2 m pay: komşu karedeki sorgular da duvarı görsün
+    for(let i=Math.floor((bx0-2)/BC);i<=Math.floor((bx1+2)/BC);i++)for(let j=Math.floor((bz0-2)/BC);j<=Math.floor((bz1+2)/BC);j++){const k=bkey(i,j);if(!bcell.has(k))bcell.set(k,[]);bcell.get(k).push(id)}
+  }
+  function insideBuilding(x,z,pad=.35,except=-1){
+    for(const id of bcell.get(bkey(Math.floor(x/BC),Math.floor(z/BC)))||[]){
+      if(id===except)continue;
+      const p=blocks[id];if(pip(x,z,p))return true;
+      if(pad>0)for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length];if(segDist(x,z,p[i][0],p[i][1],q[0],q[1])[0]<pad)return true}
+    }
+    return false;
+  }
+  // Cami, vapur iskelesi ve büfeler burada; apartman ve dükkânlar bostanli-cephe.js'te
+  for(const b of B.buildings.filter(ozel)){
+    const poly=b.p,cx=poly.reduce((s,p)=>s+p[0],0)/poly.length,cz=poly.reduce((s,p)=>s+p[1],0)/poly.length;
+    const A=Math.abs(area(poly)),mosque=b.t==='mosque',ferry=b.t==='ferry',levels=b.t==='kiosk'?1:2,top=levels*3.05;
+    const col=colorOf(ferry?0xf4f6f6:mosque?0xece6da:0xe9e3d6);
     for(let i=0;i<poly.length;i++){
-      const [ax,az]=poly[i],[bx,bz]=poly[(i+1)%poly.length],len=Math.hypot(bx-ax,bz-az),nb=len>=2.4?Math.max(1,Math.round(len/3.4)):0;
+      const [ax,az]=poly[i],[bx,bz]=poly[(i+1)%poly.length],len=Math.hypot(bx-ax,bz-az);
       if(ferry){
         plainB.wall(ax,az,bx,bz,.08,.7,0,1,0,1,colorOf(0x7d8388));glassB.wall(ax,az,bx,bz,.7,top-.6,0,1,0,1,colorOf(0x4d5f66));plainB.wall(ax,az,bx,bz,top-.6,top,0,1,0,1,col);
         // Alüminyum kayıtlar: 2.6 m'de bir dikme, kat hizasında yatay kuşak
         const ry=Math.atan2(-(bz-az),bx-ax),n=Math.max(1,Math.round(len/2.6));
         for(let k=0;k<=n;k++){const t=k/n;put('box',0xe8eaea,ax+(bx-ax)*t,(top-.6+.7)/2,az+(bz-az)*t,.14,top-1.3,.14,0,ry,0)}
         put('box',0xe8eaea,(ax+bx)/2,3.05,(az+bz)/2,len,.22,.16,0,ry,0);
+      }else{
+        plainB.wall(ax,az,bx,bz,0,top,0,1,0,1,col);
+        // Cami: kemerli yüksek pencereler
+        if(mosque&&len>3)for(let k=0,n=Math.floor(len/3);k<n;k++){const t=(k+.5)/n,ry=Math.atan2(-(bz-az),bx-ax),x=ax+(bx-ax)*t-(bz-az)/len*.02,z=az+(bz-az)*t+(bx-ax)/len*.02;
+          put('box',0x3d5560,x,3.1,z,1,2.5,.1,0,ry,0);put('cyl',0x3d5560,x,4.35,z,.5,.1,.5,Math.PI/2,ry,0);put('box',0xd8d0bf,x,1.78,z,1.3,.14,.2,0,ry,0)}
       }
-      else if(mosque)plainB.wall(ax,az,bx,bz,0,top,0,1,0,1,col);
-      else facB[style].wall(ax,az,bx,bz,-.5,top,nb?colOff/4:.01,nb?(colOff+nb)/4:.05,rowOff/4,(rowOff+floors)/4,col);
-      if(!pitched&&!mosque&&!lowPower&&coastD<350)plainB.wall(ax,az,bx,bz,top,top+.8,0,1,0,1,col);
     }
-    if(pitched){
-      const apex=top+Math.min(.3*Math.sqrt(A),3.2),rc=colorOf([0xffffff,0xf0e0d6,0xe6cfc2][Math.floor(r3*3)]);
-      for(let i=0;i<poly.length;i++){const [ax,az]=poly[i],[bx,bz]=poly[(i+1)%poly.length];tileB.tri3([ax,top,az],[bx,top,bz],[cx,apex,cz],rc,4)}
-    }else roofB.flat(poly,top+.02,colorOf(ferry?0xf2f2ee:0xd6d2ca));
+    roofB.flat(poly,top+.02,colorOf(ferry?0xf2f2ee:0xd6d2ca));
     if(mosque){
       const r=Math.min(Math.sqrt(A)*.33,7.5);
       put('sphere',0x8c9aa0,cx,top,cz,r,r*.82,r);
@@ -157,20 +149,18 @@ export function buildBostanli({scene,Builder,colorOf,put,box,palm,tree,bench,lam
       textSign('BOSTANLI',cx-snx*.06,top+1.5,cz-snz*.06,7,1.2,ry+Math.PI,'#1f4f7a','#ffffff');
       put('box',0xdddddd,cx,top+.7,cz,.15,1,.15);
     }
-    const id=blocks.push(poly)-1;
-    let bx0=Infinity,bz0=Infinity,bx1=-Infinity,bz1=-Infinity;
-    for(const [x,z] of poly){bx0=Math.min(bx0,x);bz0=Math.min(bz0,z);bx1=Math.max(bx1,x);bz1=Math.max(bz1,z)}
-    for(let i=Math.floor(bx0/BC);i<=Math.floor(bx1/BC);i++)for(let j=Math.floor(bz0/BC);j<=Math.floor(bz1/BC);j++){const k=bkey(i,j);if(!bcell.has(k))bcell.set(k,[]);bcell.get(k).push(id)}
   }
-  facB.forEach((b,i)=>b.mesh(facade[i]));plainB.mesh(plain);roofB.mesh(roof,{cast:false});tileB.mesh(tile);
+  plainB.mesh(mats.plain);roofB.mesh(mats.roof,{cast:false});
   glassB.mesh(new T.MeshStandardMaterial({vertexColors:true,roughness:.12,metalness:.35,transparent:true,opacity:.78}),{cast:false});
-  function insideBuilding(x,z,pad=.35){
-    for(const id of bcell.get(bkey(Math.floor(x/BC),Math.floor(z/BC)))||[]){
-      const p=blocks[id];if(pip(x,z,p))return true;
-      for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length];if(segDist(x,z,p[i][0],p[i][1],q[0],q[1])[0]<pad)return true}
-    }
-    return false;
-  }
+
+  // ------------------------------------------------ ortak araçlar: yol, cephe ve iki yarının modülleri bunu kullanır
+  const solids=[];
+  const free=(x,z,r=1)=>onBostanliLand(x,z)&&nearCoast(x,z,20)[0]>r+1&&!insideBuilding(x,z,r)&&!soru.nearRoad(x,z,r)&&!soru.nearFoot(x,z,r*.7)&&!soru.nearRail(x,z,r+1.8)&&!soru.inCreek(x,z,r+.6)&&!solids.some(([a,b,q])=>(x-a)**2+(z-b)**2<(q+r)**2);
+  const ctx={T,scene,lowPower,B,Builder,tiles,colorOf,hash,white,put,box,cyl,tree,palm,bench,lamp,lampSources,textSign,decor,mats,insideBuilding,...soru,soru,
+    onLand:onBostanliLand,coastD:(x,z)=>nearCoast(x,z,200)[0],free,pip,area,segDist,sinir:SINIR,solids};
+  const cephe=buildFacades(ctx,evler);
+  drawSigns(cephe.signs);
+  const yollar=buildRoads(ctx);
 
   // ------------------------------------------------ uzak doku: veri kutusunun dışı (Mavişehir, Çiğli, yamaçlar)
   {
@@ -186,9 +176,8 @@ export function buildBostanli({scene,Builder,colorOf,put,box,palm,tree,bench,lam
   }
 
   // ------------------------------------------------ sahil: palmiyeler, ağaçlar, banklar, lambalar
-  const solids=[];
   {
-    for(const [x,z] of B.trees)if(!insideBuilding(x,z,1.2))tree(x,z,5+hash(x*3)*3);
+    for(const [x,z] of B.trees)if(!insideBuilding(x,z,1.2)&&!soru.nearRoad(x,z,.2)&&!soru.nearRail(x,z,1.8)&&!soru.inCreek(x,z,.4))tree(x,z,5+hash(x*3)*3);
     // Park ağaçları: yeşil alanlarda seyrek.
     let budget=lowPower?260:700;
     for(const [ai,a] of B.areas.entries()){
@@ -197,7 +186,7 @@ export function buildBostanli({scene,Builder,colorOf,put,box,palm,tree,bench,lam
       let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;for(const [x,z] of a.p){x0=Math.min(x0,x);z0=Math.min(z0,z);x1=Math.max(x1,x);z1=Math.max(z1,z)}
       for(let k=0,tries=0;k<n&&tries<n*4&&budget>0;tries++){
         const x=x0+hash(ai*7.3+tries*1.1)*(x1-x0),z=z0+hash(ai*3.9+tries*2.7)*(z1-z0);
-        if(!pip(x,z,a.p)||insideBuilding(x,z,2))continue;
+        if(!pip(x,z,a.p)||insideBuilding(x,z,2)||soru.nearRoad(x,z,1)||soru.nearFoot(x,z,.6)||soru.nearRail(x,z,2.4)||soru.inCreek(x,z,1))continue;
         tree(x,z,4.5+hash(x+z)*3.5);k++;budget--;
       }
     }
@@ -211,33 +200,13 @@ export function buildBostanli({scene,Builder,colorOf,put,box,palm,tree,bench,lam
         const px=ax+ux*s,pz=az+uz*s;
         if(inHarbour(px,pz))continue;
         const k=Math.floor((acc+s)/18);
-        const at=(d)=>{const x=px+nx*d,z=pz+nz*d;return onBostanliLand(x,z)&&nearCoast(x,z,30)[0]>d-1.5&&!insideBuilding(x,z,2)?[x,z]:null};
+        const at=(d)=>{const x=px+nx*d,z=pz+nz*d;return onBostanliLand(x,z)&&nearCoast(x,z,30)[0]>d-1.5&&!insideBuilding(x,z,2)&&!soru.nearRoad(x,z,.8)&&!soru.nearRail(x,z,2)?[x,z]:null};
         const p=at(7.5);if(p&&k%2===0){palm(p[0],p[1],8+hash(k)*3);solids.push([p[0],p[1],.6])}
         const b=at(3.6);if(b&&k%3===1){bench(b[0],b[1],Math.atan2(-nx,-nz),0,true)}
         const l=at(11);if(l&&k%3===2&&!lowPower){lamp(l[0],l[1],5.5);solids.push([l[0],l[1],.3])}
       }
       acc+=L;
     }
-  }
-
-  // ------------------------------------------------ Uçan Yunuslar Heykeli (Girne sahili)
-  if(marks.dolphins){
-    const [x,z]=marks.dolphins;
-    put('cyl',0xd8d2c4,x,.28,z,4.6,.56,4.6);put('cyl',0x5d98ad,x,.57,z,4.15,.04,4.15);
-    put('cone',0xe9edef,x,3.1,z,.75,5.2,.75);put('cyl',0xe9edef,x,.9,z,1.2,.7,1.2);
-    const fish=0x7fa1b6,belly=0xdfe6e9;
-    for(let k=0;k<4;k++){
-      const ry=k*Math.PI/2+.4,rz=.55+.25*(k%2),r=2.1,y=2.2+k*1.05;
-      const cx=x+Math.cos(ry+Math.PI/2)*r,cz=z-Math.sin(ry+Math.PI/2)*r;
-      const f=[Math.cos(rz)*Math.cos(ry),Math.sin(rz),-Math.cos(rz)*Math.sin(ry)],u=[-Math.sin(rz)*Math.cos(ry),Math.cos(rz),Math.sin(rz)*Math.sin(ry)];
-      put('sphere',fish,cx,y,cz,1.45,.42,.46,0,ry,rz);
-      put('sphere',belly,cx-u[0]*.12,y-u[1]*.12,cz-u[2]*.12,1.3,.3,.4,0,ry,rz);
-      put('sphere',fish,cx+f[0]*1.45,y+f[1]*1.45,cz+f[2]*1.45,.45,.14,.16,0,ry,rz);           // burun
-      put('cone',fish,cx+u[0]*.42,y+u[1]*.42,cz+u[2]*.42,.12,.5,.3,0,ry,rz-.5);              // sırt yüzgeci
-      put('box',fish,cx-f[0]*1.5,y-f[1]*1.5,cz-f[2]*1.5,.18,.06,.95,0,ry,rz);                // kuyruk
-    }
-    textSign('Uçan Yunuslar',x,.85,z+4.75,2.6,.34,0,'#efe6d2','#2f5568');
-    solids.push([x,z,4.8]);
   }
 
   // Sivri baslı tekne gövdesi: govde kutusu + yatay koni pruva + guverte
@@ -427,11 +396,13 @@ export function buildBostanli({scene,Builder,colorOf,put,box,palm,tree,bench,lam
     }
   }
   // ------------------------------------------------ Bostanlı Yaya Köprüsü (kambur)
+  const kopru={height:()=>null};
   if(marks.bridge){
     const p=marks.bridge;let best=0,ex=1,ez=0;
     for(let i=0;i<p.length-1;i++){const L=Math.hypot(p[i+1][0]-p[i][0],p[i+1][1]-p[i][1]);if(L>best){best=L;ex=(p[i+1][0]-p[i][0])/L;ez=(p[i+1][1]-p[i][1])/L}}
     let cx=0,cz=0;for(const q of p){cx+=q[0];cz+=q[1]}cx/=p.length;cz/=p.length;
-    const span=Math.max(18,best),N=12,hd=Math.atan2(-ez,ex),nx=-ez,nz=ex;
+    const span=Math.max(18,best),N=lowPower?12:24,hd=Math.atan2(-ez,ex),nx=-ez,nz=ex;
+    kopru.height=(x,z)=>{const u=((x-cx)*ex+(z-cz)*ez)/span,v=(x-cx)*nx+(z-cz)*nz;return Math.abs(u)<.5&&Math.abs(v)<1.4?Math.max(.1,2.4*(1-4*u*u)+.32):null};
     for(let k=0;k<N;k++){
       const t0=k/N-.5,t1=(k+1)/N-.5,y0=2.4*(1-4*t0*t0),y1=2.4*(1-4*t1*t1),tm=(t0+t1)/2;
       const x=cx+ex*span*tm,z=cz+ez*span*tm,tilt=Math.atan2(y1-y0,span/N);
@@ -465,23 +436,33 @@ export function buildBostanli({scene,Builder,colorOf,put,box,palm,tree,bench,lam
     flush();
   }
 
+  // ------------------------------------------------ iki yarı: doğu (Yunuslar'dan), batı (Mavişehir ucundan)
+  const dogu=buildDogu(ctx);solids.push(...dogu.solids);
+  const bati=buildBati(ctx);solids.push(...bati.solids);
+  const akis=sehirAkisi({B,uzun:yollar.uzun,soru,insideBuilding,onLand:onBostanliLand,lowPower});
+
   // ------------------------------------------------ sorgular
-  const REACH=75;
+  const sgrid=new Map(),SG=12;
+  for(const q of solids)for(let i=Math.floor((q[0]-q[2])/SG);i<=Math.floor((q[0]+q[2])/SG);i++)for(let j=Math.floor((q[1]-q[2])/SG);j<=Math.floor((q[1]+q[2])/SG);j++){const k=bkey(i,j);sgrid.has(k)?sgrid.get(k).push(q):sgrid.set(k,[q])}
+  const land=(x,z)=>onBostanliLand(x,z)||x<=X0&&z<=gz1&&soru.onAny(x,z,.6); // köprüler de kara sayılır
   return {
     walkPaths,
     boats:yard.finish(),
     marks,
-    isLand:(x,z)=>onBostanliLand(x,z),
-    height:(x,z)=>x<X0+6&&onBostanliLand(x,z)?.08:null,
+    roads:akis.roads,cars:akis.cars,rails:B.rails,
+    info:{agac:yollar.trees,lamba:yollar.lamps,kapali:yollar.son,araba:akis.cars.length,tabela:cephe.signs.length},
+    isLand:land,
+    height:(x,z)=>x<X0+6&&land(x,z)?kopru.height(x,z)??.1:null,
     canWalk(x,z){
       // Aynı x aralığında karşı kıyıdaki Kordon ve Konak da var.
       // Bostanlı kıyısının güneyinde kararı ilgili bölgeye bırak.
       if(x>X0+6||z>gz1)return null;
+      if(x<SINIR.x||z<SINIR.z)return false;               // harita verisinin sonu
+      if(kopru.height(x,z)!==null)return true;
       // X0'ın hemen doğusundaki geçiş şeridi: noktayı tam sınır çizgisine değil, biraz içine kıstır
       // (tam kenar üzerinde poligon testi 'dışarıda' der ve Karşıyaka-Bostanlı geçişi duvara döner).
-      if(!onBostanliLand(Math.min(x,X0-.05),z))return false;
-      if(nearCoast(x,z,REACH)[0]>REACH)return false;      // içeri: yalnız görünüm
-      if(solids.some(([a,b,r])=>(x-a)**2+(z-b)**2<r*r))return false;
+      if(soru.blocked(Math.min(x,X0-.05),z))return false; // deniz ve dere; üstünden yol geçiyorsa köprüdür
+      for(const [a,b,r] of sgrid.get(bkey(Math.floor(x/SG),Math.floor(z/SG)))||[])if((x-a)**2+(z-b)**2<r*r)return false;
       return !insideBuilding(x,z);
     },
     shore(x,z){const [d,px,pz]=nearCoast(x,z,120);return {d,x:px,z:pz}}

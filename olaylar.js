@@ -505,7 +505,8 @@ const EVENTS={
 // ------------------------------------------------------------------ yönetici
 export function createEvents({stage=null,where,isActive,isHud,release,toast,forced,onWin=()=>{},onOffer=()=>{}}){
   // Ün rozeti (cüzdanın üstünde)
-  const badge=document.createElement('div');badge.className='fame';document.body.appendChild(badge);
+  const badge=document.createElement('div');badge.className='fame';
+  (document.getElementById('app') || document.body).appendChild(badge);
   badge.innerHTML='<span class="fame-k">Ün</span><strong></strong><small></small>';
   fame.on((v,d)=>{badge.querySelector('strong').textContent=v.toLocaleString('tr-TR');badge.querySelector('small').textContent=titleOf(v);
     if(!d)return;const f=document.createElement('i');f.className='fame-fly '+(d>0?'plus':'minus');f.textContent=(d>0?'+':'−')+Math.abs(d)+' Ün';badge.appendChild(f);setTimeout(()=>f.remove(),1700)});

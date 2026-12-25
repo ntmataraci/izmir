@@ -1,3 +1,4 @@
+import {leafBall} from './sahil-bahce.js';
 import * as T from './vendor/three.module.min.js';
 
 // Yerel +z Yalı Bulvarı'na, -z tezgâha bakar. Orijin OSM ön cephesinin ortası.
@@ -94,7 +95,7 @@ function boulevard(part,box,cyl) {
       const x=ax+(bx-ax)*j/len, z=az+(bz-az)*j/len;
       for(const edge of [-1,1]){
         const color=[0x476031,0x657941,0x3b5834,0x6f803a][Math.floor(j*2+(edge+1))%4];
-        part('oval',color,x+.19*edge,.36,z+edge*.35,.47,.25+.14*Math.cos(x*4),.46,j);
+        part('tac',color,x+.19*edge,.36,z+edge*.35,.47,.25+.14*Math.cos(x*4),.46,j);
       }
     }
   }
@@ -103,7 +104,7 @@ function boulevard(part,box,cyl) {
     cyl(0x504133,x,.076,z,.75,.065);
     for(let j=0;j<29;j++){
       const a=j*2.4, r=Math.sqrt(j/29)*2;
-      part('oval',[0x35512c,0x436839,0x517442,0x364e2d][j%4],x+r*Math.cos(a),
+      part('tac',[0x35512c,0x436839,0x517442,0x364e2d][j%4],x+r*Math.cos(a),
         h-r*.73+.37*Math.cos(3*a),z+r*Math.sin(a),1.05,1.08,.94,a);
     }
   }
@@ -130,7 +131,7 @@ export function createCafe(scene, textSign) {
   const plaster=0xe8dfcd, trim=0xf7efdf, amber=0xefb344, walnut=0x4e3021;
   const shapes={
     box:new T.BoxGeometry(), cylinder:new T.CylinderGeometry(1,1,1,20),
-    shade:new T.CylinderGeometry(.42,1,1,20), oval:new T.SphereGeometry(1,10,8)
+    shade:new T.CylinderGeometry(.42,1,1,20), oval:new T.SphereGeometry(1,10,8), tac:leafBall()
   };
   const batches=new Map();
   const transform=new T.Object3D();

@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js';
 
 export function createSailing({world,player,camera,getFishing,release,restore,toast,reducedMotion}){
   let boat=null,home,heading=0,speed=0,time=0,clearance=0,lastWarning=-10;
+  let phase=0,catches=0,lookOffset=0,lookPitch=null;
   const hud=document.createElement('div');
   hud.id='boat-helm';hud.hidden=true;
   hud.innerHTML='<strong></strong><span>W / S · Gaz / geri &nbsp; A / D · Dümen</span><div><button>O · Olta at</button><button>U · Rıhtıma dön</button></div>';
@@ -27,6 +28,11 @@ export function createSailing({world,player,camera,getFishing,release,restore,to
   }
   function board(b,yaw,pitch){
     if(boat||getFishing().state!=='none')return;
+    phase=catches=0;
+    centerLook();
+    hud.className=b.canoe?'canoe':'';
+    hud.querySelector('span').textContent=b.canoe?'W / S · Kürek çek / geri    A / D · Dön\nSürükle · Etrafa bak    Çift tık · Öne bak':'W / S · Gaz / geri   A / D · Dümen';
+    back.textContent=b.canoe?'U · Sahile dön':'U · Rıhtıma dön';
     home={p:player.clone(),yaw,pitch};
     boat=b;heading=b.hd-Math.PI/2;speed=0;
     player.set(b.x,1.5,b.z);
@@ -47,18 +53,21 @@ export function createSailing({world,player,camera,getFishing,release,restore,to
     boat.lines.visible=false;hud.hidden=false;document.body.classList.add('sailing');
     if(getFishing()?.gear?.finder)placeHotspot(player.x,player.z);
     release();
+    if(b.canoe){toast('Üç balık yakala! W ile açıl, O ile oltanı at.');return}
     toast('W ile rıhtımdan ayrıl. Büyük balıklar için kıyıdan 40 m açıl.');
   }
   function dock(){
     if(!boat)return;
     document.body.classList.remove('sailing');getFishing().stow();
     boat.model.position.set(boat.x,0,boat.z);boat.model.rotation.set(0,0,0);
+    boat.stroke?.(0,0);boat.showCatch?.(0);
     boat.lines.visible=true;boat=null;wake.visible=false;hotspot.visible=false;hud.hidden=true;
     player.copy(home.p);restore(home.yaw,home.pitch);release();
   }
   function askDock(){
     if(getFishing().busy){toast('Önce balığı çek.');return}
-    dock();toast('Kayığı bağladın. Balıkların kovada.');
+    const message=boat.canoe?'Sahile döndün. Bu turda '+catches+' balık yakaladın.':'Kayığı bağladın. Balıkların kovada.';
+    dock();toast(message);
   }
   back.onclick=askDock;
   cast.onclick=()=>{cast.blur();getFishing().boatAction()};
@@ -87,7 +96,8 @@ export function createSailing({world,player,camera,getFishing,release,restore,to
     else{
       const next=heading-turn*dt*1.12;
       if(turn&&navigable(player.x,player.z,next))heading=next;
-      const desired=throttle*(throttle>0?10:4);
+      if(boat.canoe)phase+=throttle*dt*4.6;
+      const desired=throttle*(boat.canoe?(throttle>0?3.8:2.2)+.32*Math.sin(phase*2):(throttle>0?10:4));
       speed+=Math.max(-9*dt,Math.min(7*dt,desired-speed));
       const x=player.x-Math.sin(heading)*speed*dt,z=player.z-Math.cos(heading)*speed*dt;
       if(speed&&navigable(x,z,heading)){player.x=x;player.z=z}
@@ -100,6 +110,7 @@ export function createSailing({world,player,camera,getFishing,release,restore,to
     const bob=reducedMotion?0:Math.sin(time*1.7)*.038;
     boat.model.position.set(player.x,bob,player.z);
     boat.model.rotation.y=heading+Math.PI/2-boat.hd;
+    boat.stroke?.(phase,reducedMotion||anchored?0:Math.min(1,Math.abs(speed)/2));
     wake.visible=speed>1&&!reducedMotion;
     if(wake.visible){
       wake.position.set(player.x,-.548,player.z);wake.rotation.y=heading;
@@ -115,20 +126,45 @@ export function createSailing({world,player,camera,getFishing,release,restore,to
     const inHot=hasFinder&&hotValid&&Math.hypot(player.x-hotPos[0],player.z-hotPos[1])<15;
     const area=inHot?'📡 Balık Sürüsü (Nadir Şans!)':clearance>=40?'Açık su · Büyük balık':'Kıyı · '+Math.ceil(40-clearance)+' m daha açıl';
     status.textContent=(anchored?'Demirde':Math.round(Math.abs(speed)*3.6)+' km/sa')+'  ·  '+area;
+    if(boat.canoe)status.textContent=(catches>=3?'✓ Hedef tamam · '+catches+' balık':'Kano · '+catches+'/3 balık')+'  ·  '+area;
     cast.disabled=fishing.busy;
     cast.textContent=!anchored?'O · Olta at':fishing.state==='bite'?'Balığı çek':'Oltayı topla';
     hud.hidden=fishing.busy;
     return heading;
   }
+  function centerLook(){
+    lookOffset=0;
+    lookPitch=null;
+  }
+  function defaultPitch(){
+    const drop=(getFishing().state==='none'?2.48:1.88)-1.1*(1-Math.max(0,Math.cos(lookOffset)));
+    return -Math.atan2(drop,5.36);
+  }
+  function lookAround(dx,dy=0){
+    if(!boat?.canoe)return false;
+    if(dy)lookPitch=T.MathUtils.clamp((lookPitch??defaultPitch())-dy*.0038,-1.4,1.35);
+    lookOffset=T.MathUtils.clamp(lookOffset-dx*.0045,-Math.PI*.8,Math.PI*.8);
+    return true;
+  }
   function view(){
     const dx=Math.sin(heading),dz=Math.cos(heading),d=boat.len*.58+5;
     const side=getFishing().state==='none'?1.15:5;
+    if(boat.canoe){
+      const y=.77+boat.model.position.y;
+      camera.position.set(player.x+.36*dx,y,player.z+.36*dz);
+      const angle=heading+lookOffset;
+      camera.rotation.set(lookPitch??defaultPitch(),angle,0,'YXZ');
+      world.focus(player.x,player.z,95);
+      return;
+    }
     camera.position.set(player.x+d*dx+side*dz,4.7,player.z+d*dz-side*dx);
     camera.lookAt(player.x-3*dx,.65,player.z-3*dz);
     world.focus(player.x,player.z,95);
   }
-  return {board,dock,update,view,get active(){return !!boat},
-    get sound(){return boat?{speed,anchored:getFishing().state!=='none'}:null},
-    get tackle(){return boat?{dx:-Math.sin(heading),dz:-Math.cos(heading),reach:boat.len*.43,deep:clearance>=40,hot:!!getFishing()?.gear?.finder&&hotValid&&Math.hypot(player.x-hotPos[0],player.z-hotPos[1])<15}:null}
+  return {board,dock,update,view,lookAround,centerLook,
+    get lookOffset(){return boat?.canoe?lookOffset:0},
+    recordCatch(){if(boat?.canoe)boat.showCatch(++catches)},get active(){return !!boat},
+    get sound(){return boat&&!boat.canoe?{speed,anchored:getFishing().state!=='none'}:null},
+    get tackle(){return boat?{dx:-Math.sin(heading),dz:-Math.cos(heading),canoe:!!boat.canoe,reach:boat.canoe ? .66 : boat.len*.43,deep:clearance>=40,hot:!!getFishing()?.gear?.finder&&hotValid&&Math.hypot(player.x-hotPos[0],player.z-hotPos[1])<15}:null}
   };
 }
